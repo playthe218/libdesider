@@ -24,12 +24,6 @@ Shared Rust/GTK4 library for the Desider desktop.
 cargo build --release
 ```
 
-Or use the top-level Makefile:
-
-```bash
-make install PREFIX=/usr
-```
-
 See [WIDGETS.md](WIDGETS.md) for widget usage examples.
 
 ## License
