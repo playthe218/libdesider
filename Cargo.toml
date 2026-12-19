@@ -13,4 +13,4 @@ gtk4 = { version = "0.9", features = ["v4_6"] }
 cairo-rs = "0.20"
 zbus = { version = "5", features = ["blocking-api"] }
 libc = "0.2"
-zeroize = "1"
+zeroize = { version = "1", features = ["std"] }

@@ -76,7 +76,11 @@ pub fn strip_desktop_codes(exec: &str) -> String {
     let mut chars = exec.chars().peekable();
     while let Some(ch) = chars.next() {
         if ch == '%' {
-            let _ = chars.next();
+            // `%%` is a literal percent sign; every other `%x` is a field
+            // code and is removed.
+            if chars.next() == Some('%') {
+                out.push('%');
+            }
         } else {
             out.push(ch);
         }
@@ -229,6 +233,10 @@ mod tests {
     fn strips_field_codes() {
         assert_eq!(strip_desktop_codes("firefox %U"), "firefox");
         assert_eq!(strip_desktop_codes("  /usr/bin/app --x %f  "), "/usr/bin/app --x");
+        assert_eq!(
+            strip_desktop_codes("/usr/bin/app --discount=100%% %U"),
+            "/usr/bin/app --discount=100%"
+        );
         let session = parse_desktop_session(
             "kde",
             SessionKind::X11,

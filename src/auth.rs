@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::OnceLock;
 
-use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
 /// Authentication failure reasons.
 #[derive(Debug, Clone)]
@@ -51,6 +51,7 @@ const PAM_CONV_ERR: c_int = 19;
 const PAM_TTY: c_int = 3;
 const PAM_AUTHTOK: c_int = 6;
 const PAM_ESTABLISH_CRED: c_int = 2;
+const PAM_DELETE_CRED: c_int = 4;
 
 #[repr(C)]
 struct PamMessage {
@@ -93,6 +94,7 @@ extern "C" {
     fn pam_acct_mgmt(handle: *mut c_void, flags: c_int) -> c_int;
     fn pam_setcred(handle: *mut c_void, flags: c_int) -> c_int;
     fn pam_open_session(handle: *mut c_void, flags: c_int) -> c_int;
+    fn pam_close_session(handle: *mut c_void, flags: c_int) -> c_int;
     fn pam_set_item(handle: *mut c_void, item_type: c_int, item: *const c_void) -> c_int;
     fn pam_getenvlist(handle: *mut c_void) -> *mut *mut c_char;
     fn pam_strerror(handle: *mut c_void, errnum: c_int) -> *const c_char;
@@ -100,18 +102,50 @@ extern "C" {
 
 struct ConvData {
     user: CString,
-    password: CString,
+    password: Zeroizing<CString>,
 }
 
-impl Drop for ConvData {
+/// An open PAM session.
+///
+/// The caller must keep this handle open for as long as the session lives,
+/// then close it (or drop it) so `pam_close_session` and
+/// `pam_setcred(PAM_DELETE_CRED)` run.  This is what triggers session
+/// cleanup in modules such as `pam_systemd`, `pam_mount` and
+/// `systemd-homed`.
+pub struct PamSession {
+    handle: *mut c_void,
+}
+
+impl PamSession {
+    fn close_inner(&mut self) {
+        if self.handle.is_null() {
+            return;
+        }
+        let handle = self.handle;
+        self.handle = ptr::null_mut();
+        unsafe {
+            let cred = pam_setcred(handle, PAM_DELETE_CRED);
+            if cred != PAM_SUCCESS {
+                eprintln!(
+                    "pam_setcred(PAM_DELETE_CRED) failed: {}",
+                    pam_message(handle, cred)
+                );
+            }
+            let closed = pam_close_session(handle, 0);
+            if closed != PAM_SUCCESS {
+                eprintln!(
+                    "pam_close_session failed: {}",
+                    pam_message(handle, closed)
+                );
+            }
+            pam_end(handle, PAM_SUCCESS);
+        }
+    }
+}
+
+impl Drop for PamSession {
     fn drop(&mut self) {
-        // Clear our copy of the password once the PAM conversation is over.
-        // The CString owns this buffer and nothing else references it here.
-        let len = self.password.as_bytes_with_nul().len();
-        let bytes = unsafe {
-            std::slice::from_raw_parts_mut(self.password.as_ptr() as *mut u8, len)
-        };
-        bytes.zeroize();
+        self.close_inner();
     }
 }
 
@@ -134,7 +168,7 @@ pub fn open_session(
     service: &str,
     user: &str,
     tty: &str,
-) -> Result<Vec<String>, AuthError> {
+) -> Result<(PamSession, Vec<String>), AuthError> {
     open_session_with_password(service, user, tty, None)
 }
 
@@ -143,7 +177,7 @@ pub fn open_session_with_password(
     user: &str,
     tty: &str,
     password: Option<&str>,
-) -> Result<Vec<String>, AuthError> {
+) -> Result<(PamSession, Vec<String>), AuthError> {
     let service_c =
         CString::new(service).map_err(|_| AuthError::Internal("invalid service name".into()))?;
     let user_c =
@@ -154,7 +188,7 @@ pub fn open_session_with_password(
 
     let conv_data = ConvData {
         user: user_c.clone(),
-        password: password_c,
+        password: Zeroizing::new(password_c),
     };
     let conv = PamConv {
         conv: Some(conversation),
@@ -264,59 +298,92 @@ pub fn open_session_with_password(
         }
     }
 
-    unsafe {
-        pam_end(handle, PAM_SUCCESS);
+    Ok((PamSession { handle }, environment))
+}
+
+/// A passwd entry resolved through NSS.
+#[derive(Debug, Clone)]
+pub struct PasswdInfo {
+    pub uid: u32,
+    pub gid: u32,
+    pub home: PathBuf,
+    pub shell: String,
+}
+
+/// Look up a user through the system name service (`getpwnam_r`), so
+/// LDAP/SSSD/AccountsService users are found as well as `/etc/passwd` ones.
+pub fn passwd_info(user: &str) -> Option<PasswdInfo> {
+    let user_c = CString::new(user).ok()?;
+    let configured = unsafe { libc::sysconf(libc::_SC_GETPW_R_SIZE_MAX) };
+    let mut buf_size = if configured > 0 {
+        configured as usize
+    } else {
+        16 * 1024
+    };
+
+    loop {
+        let mut buf = vec![0u8; buf_size];
+        let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut result: *mut libc::passwd = ptr::null_mut();
+        let rc = unsafe {
+            libc::getpwnam_r(
+                user_c.as_ptr(),
+                &mut pwd,
+                buf.as_mut_ptr() as *mut c_char,
+                buf.len(),
+                &mut result,
+            )
+        };
+        if rc == libc::ERANGE {
+            if buf_size >= 1024 * 1024 {
+                return None;
+            }
+            buf_size *= 2;
+            continue;
+        }
+        if rc != 0 || result.is_null() {
+            return None;
+        }
+
+        let field = |ptr: *const c_char| -> String {
+            if ptr.is_null() {
+                String::new()
+            } else {
+                unsafe { CStr::from_ptr(ptr) }
+                    .to_string_lossy()
+                    .into_owned()
+            }
+        };
+        return Some(PasswdInfo {
+            uid: pwd.pw_uid,
+            gid: pwd.pw_gid,
+            home: PathBuf::from(field(pwd.pw_dir)),
+            shell: field(pwd.pw_shell),
+        });
     }
-    Ok(environment)
 }
 
 /// Drop root privileges to `user` (set groups, gid and uid), then chdir home.
 pub fn switch_user(user: &str) -> Result<(), String> {
-    let text = std::fs::read_to_string("/etc/passwd").map_err(|err| err.to_string())?;
-    let mut fields = None;
-    for line in text.lines() {
-        let mut parts = line.split(':');
-        let name = parts.next();
-        let _password = parts.next();
-        let uid = parts.next();
-        let gid = parts.next();
-        let _gecos = parts.next();
-        let home = parts.next();
-        let shell = parts.next();
-        if name == Some(user) {
-            fields = Some((
-                uid.unwrap_or("").parse::<u32>(),
-                gid.unwrap_or("").parse::<u32>(),
-                home.unwrap_or("/").to_string(),
-                shell.unwrap_or("/bin/sh").to_string(),
-            ));
-            break;
-        }
-    }
-
-    let (uid, gid, home, shell) = fields
-        .ok_or_else(|| format!("unknown user {user}"))?;
-    let uid = uid.map_err(|_| format!("bad uid for {user}"))?;
-    let gid = gid.map_err(|_| format!("bad gid for {user}"))?;
-
+    let info = passwd_info(user).ok_or_else(|| format!("unknown user {user}"))?;
     let user_c = CString::new(user).map_err(|_| "invalid user name".to_string())?;
     unsafe {
-        if libc::initgroups(user_c.as_ptr(), gid as libc::gid_t) != 0 {
+        if libc::initgroups(user_c.as_ptr(), info.gid as libc::gid_t) != 0 {
             return Err("initgroups failed".into());
         }
-        if libc::setgid(gid) != 0 {
+        if libc::setgid(info.gid) != 0 {
             return Err("setgid failed".into());
         }
-        if libc::setuid(uid) != 0 {
+        if libc::setuid(info.uid) != 0 {
             return Err("setuid failed".into());
         }
     }
 
-    std::env::set_var("HOME", &home);
+    std::env::set_var("HOME", &info.home);
     std::env::set_var("USER", user);
     std::env::set_var("LOGNAME", user);
-    std::env::set_var("SHELL", &shell);
-    let _ = std::env::set_current_dir(&home);
+    std::env::set_var("SHELL", &info.shell);
+    let _ = std::env::set_current_dir(&info.home);
     Ok(())
 }
 
@@ -551,7 +618,7 @@ fn run(
 
     let conv_data = ConvData {
         user: user_c.clone(),
-        password: password_c,
+        password: Zeroizing::new(password_c),
     };
     let conv = PamConv {
         conv: Some(conversation),
@@ -683,7 +750,15 @@ unsafe extern "C" fn conversation(
 
 #[cfg(test)]
 mod tests {
-    use super::is_locked;
+    use super::{is_locked, passwd_info};
+
+    #[test]
+    fn passwd_info_uses_nss() {
+        let root = passwd_info("root").expect("root account");
+        assert_eq!(root.uid, 0);
+        assert!(root.home.is_absolute());
+        assert!(passwd_info("desider-no-such-user-xyz").is_none());
+    }
 
     #[test]
     fn faillock_tally() {

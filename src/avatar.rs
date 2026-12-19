@@ -8,6 +8,11 @@ use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 use std::cell::RefCell;
 
+/// Upper bound for an avatar image file.  The greeter runs as a less
+/// privileged user but a huge avatar must not be able to crash the login
+/// screen, so oversized files fall back to the initial letter.
+const MAX_AVATAR_BYTES: u64 = 8 * 1024 * 1024;
+
 mod imp {
     use super::*;
 
@@ -81,6 +86,10 @@ impl AvatarCircle {
 /// Load a user's avatar texture from the best available source.
 pub fn load_avatar(user: &crate::users::User) -> Option<gtk::gdk::Texture> {
     let path = crate::users::avatar_path(&user.name, user.icon.as_deref())?;
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_AVATAR_BYTES {
+        return None;
+    }
     gtk::gdk::Texture::from_filename(path).ok()
 }
 
