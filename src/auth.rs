@@ -124,18 +124,19 @@ impl PamSession {
         let handle = self.handle;
         self.handle = ptr::null_mut();
         unsafe {
-            let cred = pam_setcred(handle, PAM_DELETE_CRED);
-            if cred != PAM_SUCCESS {
-                eprintln!(
-                    "pam_setcred(PAM_DELETE_CRED) failed: {}",
-                    pam_message(handle, cred)
-                );
-            }
             let closed = pam_close_session(handle, 0);
             if closed != PAM_SUCCESS {
                 eprintln!(
                     "pam_close_session failed: {}",
                     pam_message(handle, closed)
+                );
+            }
+            // Credentials must be deleted after the session has been closed.
+            let cred = pam_setcred(handle, PAM_DELETE_CRED);
+            if cred != PAM_SUCCESS {
+                eprintln!(
+                    "pam_setcred(PAM_DELETE_CRED) failed: {}",
+                    pam_message(handle, cred)
                 );
             }
             pam_end(handle, PAM_SUCCESS);
