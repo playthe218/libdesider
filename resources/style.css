@@ -1,0 +1,341 @@
+/* Desider Project — Base Stylesheet */
+
+/* Labels use sans-serif (with CJK fallbacks) */
+.desider-window label {
+  font-family: sans-serif, "Noto Sans CJK SC", "WenQuanYi Micro Hei",
+               "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB";
+}
+
+/* Windows — a floating frosted card shared by every Desider window */
+.desider-window {
+  background: rgba(252, 252, 255, 0.76);
+  backdrop-filter: blur(44px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 20px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  color: #1d1d1f;
+}
+
+.desider-window-content {
+  background: transparent;
+}
+
+/* Sidebar container */
+.sidebar-container {
+  background: @theme_bg_color;
+  background-image: linear-gradient(rgba(0,0,0,0.03), rgba(0,0,0,0.03));
+  border: 1px solid @borders;
+  border-radius: 10px;
+  margin: 8px 6px;
+  box-shadow: 0 0 5px 2px rgba(0, 0, 0, 0.15);
+}
+
+/* Sidebar header (draggable title area) */
+.sidebar-header-title {
+  font-size: 11pt;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.sidebar-header-rule {
+  margin: 0;
+  padding: 0;
+}
+
+/* Custom title bar — draggable, part of the frosted card */
+.desider-window .titlebar {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: #1d1d1f;
+}
+
+.desider-topbar {
+  min-height: 32px;
+  padding: 0 0 0 16px;
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 16px;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.12);
+}
+
+.desider-window-title {
+  font-size: 11pt;
+  font-weight: 500;
+  color: #1d1d1f;
+}
+
+.desider-window-controls {
+  margin-right: 0;
+}
+
+.desider-titlebutton {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #1d1d1f;
+}
+
+.desider-titlebutton:hover {
+  border: none;
+  border-radius: 0;
+  background: rgba(200, 200, 200, 0.35);
+  color: #1d1d1f;
+}
+
+.desider-titlebutton:active {
+  border: none;
+  border-radius: 0;
+  background: rgba(180, 180, 180, 0.5);
+  color: #1d1d1f;
+}
+
+.desider-titlebutton.close:hover {
+  border: none;
+  border-radius: 0;
+  background: #e81123;
+  color: white;
+}
+
+.desider-titlebutton.close:active {
+  border: none;
+  border-radius: 0;
+  background: #bf0f1d;
+  color: white;
+}
+
+.sidebar-list {
+  background: transparent;
+}
+
+.sidebar-list row {
+  padding: 0;
+  border: none;
+  margin: 4px 6px;
+}
+
+.sidebar-list row:first-child {
+  margin-top: 6px;
+}
+
+.sidebar-list row:last-child {
+  margin-bottom: 6px;
+}
+
+.sidebar-list row.sidebar-selected {
+  background: rgb(64,160,255);
+  border-radius: 6px;
+}
+.sidebar-list row.sidebar-selected label {
+  color: #ffffff;
+}
+
+/* HSI/Security badges */
+.hsi-level-1 { background: #f0d5b8; border: 1px solid rgba(200,160,100,0.6); border-radius: 12px; min-width: 140px; padding: 0; }
+.hsi-level-2 { background: #c8ecc8; border: 1px solid rgba(100,180,100,0.5); border-radius: 12px; min-width: 140px; padding: 0; }
+.hsi-level-3 { background: #b8d8f0; border: 1px solid rgba(80,140,200,0.5); border-radius: 12px; min-width: 140px; padding: 0; }
+.hsi-na     { background: #e0e0e0; border: 1px solid rgba(160,160,160,0.5); border-radius: 12px; min-width: 140px; padding: 0; }
+.hsi-na .hsi-circle { background: #c0c0c0; }
+
+.hsi-circle {
+  border-radius: 9999px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.hsi-level-1 .hsi-circle { background: #e8a860; }
+.hsi-level-2 .hsi-circle { background: #70d070; }
+.hsi-level-3 .hsi-circle { background: #60a8e0; }
+
+.hsi-icon { color: #333333; }
+
+/* Settings panels */
+/* Warning dialog backgrounds */
+.warning-window-warn {
+  background: #c8880a;
+}
+.warning-window-serious {
+  background: #8b1a1a;
+}
+.warning-window-serious .settings-panel label {
+  color: white;
+}
+.warning-window-serious .desider-window-title,
+.warning-window-serious .desider-titlebutton {
+  color: white;
+}
+.warning-window-serious .warning-why {
+  background: rgba(0,0,0,0.15);
+  border-color: rgba(255,255,255,0.15);
+  color: white;
+}
+.warning-window-serious .warning-label {
+  color: rgba(255,255,255,0.8);
+}
+.warning-warn {
+  color: #c8960b;
+}
+.warning-serious {
+  color: #d04040;
+}
+.warning-label {
+  font-size: 10pt;
+  opacity: 0.65;
+  min-width: 80px;
+}
+.warning-why {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 10.5pt;
+}
+.warning-block-btn {
+  background: rgba(255,255,255,0.12);
+  color: inherit;
+  border: 1px solid alpha(@borders, 0.4);
+  border-radius: 8px;
+  padding: 8px 20px;
+  font-weight: 600;
+}
+.warning-block-btn:hover {
+  background: rgba(255,255,255,0.2);
+}
+.warning-continue-btn {
+  background: rgb(64,160,255);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 20px;
+  font-weight: 600;
+}
+.warning-continue-btn:hover {
+  background: rgb(45,140,235);
+}
+
+/* Terminal scrollbar — standard GTK rounded pill */
+.terminal-scrollbar {
+  background: transparent;
+  border: none;
+  min-width: 12px;
+}
+.terminal-scrollbar trough {
+  background: rgba(0, 0, 0, 0.3);
+  border: none;
+  border-radius: 6px;
+  min-width: 10px;
+  margin: 2px 0;
+}
+.terminal-scrollbar slider {
+  background: rgba(200, 200, 200, 0.4);
+  border-radius: 5px;
+  min-width: 8px;
+  margin: 1px;
+  border: none;
+}
+.terminal-scrollbar slider:hover {
+  background: rgba(200, 200, 200, 0.6);
+}
+.terminal-scrollbar slider:active {
+  background: rgba(200, 200, 200, 0.8);
+}
+
+.settings-panel {
+  padding: 24px;
+}
+
+/* Hide default GTK overshoot indicators */
+overshoot {
+  background: transparent;
+}
+
+.settings-panel-title {
+  font-size: 18pt;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.settings-section {
+  margin-bottom: 16px;
+}
+
+.settings-section-title {
+  font-size: 12pt;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.settings-section-desc {
+  font-size: 9pt;
+  opacity: 0.75;
+  margin-bottom: 8px;
+}
+
+.settings-row {
+  border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+  background: rgba(255,255,255,0.12);
+  padding: 12px;
+}
+
+/* In-window confirmation dialog (libdesider::dialog::ConfirmDialog) */
+.desider-dialog-scrim {
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.desider-dialog-card {
+  background: rgba(252, 252, 255, 0.76);
+  backdrop-filter: blur(44px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+}
+
+/* Standalone popup-card window: only the card is visible. */
+window.desider-popup-window {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.desider-popup-window .desider-dialog-scrim {
+  background: transparent;
+}
+
+.desider-dialog-text {
+  color: #1d1d1f;
+  font-size: 11pt;
+}
+
+.desider-dialog-actions {
+  margin-top: 18px;
+}
+
+.desider-dialog-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.07);
+  color: #1d1d1f;
+  box-shadow: none;
+  font-size: 10.5pt;
+}
+
+.desider-dialog-button:hover {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.desider-dialog-danger {
+  background: rgba(255, 69, 58, 0.95);
+  color: #ffffff;
+}
+
+.desider-dialog-danger:hover {
+  background: rgba(255, 69, 58, 1);
+}

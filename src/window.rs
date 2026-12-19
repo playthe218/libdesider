@@ -1,0 +1,166 @@
+//! Desider application windows.
+//!
+//! A Desider window is a floating frosted card: the window background is the
+//! rounded translucent card and the content sits below a custom titlebar with
+//! the minimize / maximize / close controls.
+
+use gtk4 as gtk;
+use gtk4::prelude::*;
+
+/// Create the standard Desider window for `app`.
+///
+/// Returns the window and an empty content box that fills the area below the
+/// titlebar.  The caller sets the size and appends its UI to the content box.
+pub fn make_window(app: &gtk::Application, title: &str) -> (gtk::ApplicationWindow, gtk::Box) {
+    let window = gtk::ApplicationWindow::new(app);
+    window.set_title(Some(title));
+    window.set_default_size(400, 280);
+    window.set_resizable(true);
+    window.add_css_class("desider-window");
+
+    let titlebar = make_titlebar(&window, title);
+    window.set_titlebar(Some(&titlebar));
+
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.add_css_class("desider-window-content");
+    content.set_hexpand(true);
+    content.set_vexpand(true);
+    window.set_child(Some(&content));
+
+    (window, content)
+}
+
+/// Show or hide the minimize control.
+///
+/// GTK has no window property to forbid minimizing (the compositor still
+/// decides), so hiding the control is the most the application can do.
+pub fn set_minimize_enabled(window: &gtk::ApplicationWindow, enabled: bool) {
+    if let Some(button) = find_control(window, "desider-minimize") {
+        button.set_visible(enabled);
+    }
+}
+
+/// Show or hide the maximize control.
+///
+/// Disabling also makes the window non-resizable, which prevents the window
+/// manager and titlebar double-click from maximizing it.
+pub fn set_maximize_enabled(window: &gtk::ApplicationWindow, enabled: bool) {
+    window.set_resizable(enabled);
+    if let Some(button) = find_control(window, "desider-maximize") {
+        button.set_visible(enabled);
+    }
+}
+
+fn find_control(window: &gtk::ApplicationWindow, name: &str) -> Option<gtk::Widget> {
+    let titlebar = window.titlebar()?;
+    find_named(&titlebar, name)
+}
+
+fn find_named(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    if widget.widget_name() == name {
+        return Some(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(found) = find_named(&current, name) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHandle {
+    let bar = gtk::CenterBox::new();
+    bar.add_css_class("desider-topbar");
+    bar.set_hexpand(true);
+    bar.set_margin_start(8);
+    bar.set_margin_end(8);
+    bar.set_margin_top(8);
+    bar.set_margin_bottom(8);
+    bar.set_overflow(gtk::Overflow::Hidden);
+
+    let label = gtk::Label::new(Some(title));
+    label.add_css_class("desider-window-title");
+    bar.set_center_widget(Some(&label));
+
+    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    controls.add_css_class("desider-window-controls");
+    controls.set_valign(gtk::Align::Center);
+
+    let (minimize, _) = icon_button("window-minimize-symbolic", "最小化");
+    let (maximize, maximize_icon) = icon_button("window-maximize-symbolic", "最大化");
+    let (close, _) = icon_button("window-close-symbolic", "关闭");
+    close.add_css_class("close");
+    minimize.set_widget_name("desider-minimize");
+    maximize.set_widget_name("desider-maximize");
+    close.set_widget_name("desider-close");
+
+    controls.append(&minimize);
+    controls.append(&maximize);
+    controls.append(&close);
+    bar.set_end_widget(Some(&controls));
+
+    {
+        let window = window.downgrade();
+        minimize.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.minimize();
+            }
+        });
+    }
+    {
+        let window = window.downgrade();
+        maximize.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                if window.is_maximized() {
+                    window.unmaximize();
+                } else {
+                    window.maximize();
+                }
+            }
+        });
+    }
+    {
+        let window = window.downgrade();
+        close.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.close();
+            }
+        });
+    }
+    {
+        // Keep the maximize button in sync with the window state.
+        let maximize_button = maximize.clone();
+        let maximize_icon = maximize_icon.clone();
+        window.connect_notify_local(Some("maximized"), move |window, _| {
+            if window.is_maximized() {
+                maximize_icon.set_icon_name(Some("window-restore-symbolic"));
+                maximize_button.set_tooltip_text(Some("还原"));
+            } else {
+                maximize_icon.set_icon_name(Some("window-maximize-symbolic"));
+                maximize_button.set_tooltip_text(Some("最大化"));
+            }
+        });
+    }
+
+    let handle = gtk::WindowHandle::new();
+    handle.set_child(Some(&bar));
+    handle
+}
+
+fn icon_button(icon_name: &str, tooltip: &str) -> (gtk::Button, gtk::Image) {
+    let image = gtk::Image::from_icon_name(icon_name);
+    image.set_pixel_size(14);
+
+    let button = gtk::Button::new();
+    button.set_child(Some(&image));
+    button.add_css_class("desider-titlebutton");
+    button.set_tooltip_text(Some(tooltip));
+    button.set_focus_on_click(false);
+    // Square hit area, independent of the titlebar height or icon size.
+    button.set_halign(gtk::Align::Center);
+    button.set_valign(gtk::Align::Center);
+    button.set_size_request(32, 32);
+    (button, image)
+}

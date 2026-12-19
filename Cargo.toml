@@ -1,0 +1,16 @@
+[package]
+name = "libdesider"
+version = "0.1.6-beta1"
+license = "LGPL-3.0-or-later"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "desider"
+
+[dependencies]
+gtk4 = { version = "0.9", features = ["v4_6"] }
+cairo-rs = "0.20"
+zbus = { version = "5", features = ["blocking-api"] }
+libc = "0.2"
+zeroize = "1"

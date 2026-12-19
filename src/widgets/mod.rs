@@ -1,0 +1,363 @@
+use gtk4::prelude::*;
+use gtk4::{self as gtk};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+/// A sidebar row composed of an icon and a label.
+pub struct SidebarRow {
+    widget: gtk::Box,
+}
+
+impl SidebarRow {
+    pub fn new(icon_name: &str, title: &str) -> Self {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.set_css_classes(&["sidebar-row"]);
+        row.set_margin_start(8);
+        row.set_margin_end(8);
+        row.set_margin_top(8);
+        row.set_margin_bottom(8);
+
+        let image = gtk::Image::from_icon_name(icon_name);
+        image.set_pixel_size(16);
+
+        let label = gtk::Label::new(Some(title));
+        label.set_halign(gtk::Align::Start);
+        label.set_hexpand(true);
+
+        row.append(&image);
+        row.append(&label);
+
+        Self { widget: row }
+    }
+
+    pub fn widget(&self) -> &gtk::Box {
+        &self.widget
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Desider toggle switch — custom painted pill‑track + sliding knob.
+// ---------------------------------------------------------------------------
+
+const SW_W: f64 = 44.0;
+const SW_H: f64 = 24.0;
+const KNOB_R: f64 = 10.0;
+const KNOB_MARGIN: f64 = 2.0;
+const KNOB_ON_X: f64 = SW_W - KNOB_R - KNOB_MARGIN;
+const KNOB_OFF_X: f64 = KNOB_R + KNOB_MARGIN;
+
+pub struct DesiderSwitch {
+    pub widget: gtk::Box,
+    _da: gtk::DrawingArea,
+    active: Rc<Cell<bool>>,
+    knob_x: Rc<Cell<f64>>,
+    target_x: Rc<Cell<f64>>,
+    on_toggled: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
+}
+
+impl DesiderSwitch {
+    pub fn new() -> Self {
+        let active = Rc::new(Cell::new(false));
+        let knob_x = Rc::new(Cell::new(KNOB_OFF_X));
+        let target_x = Rc::new(Cell::new(KNOB_OFF_X));
+        let on_toggled: Rc<RefCell<Option<Box<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
+
+        let da = gtk::DrawingArea::new();
+        da.set_content_width(SW_W as i32);
+        da.set_content_height(SW_H as i32);
+        da.set_css_classes(&["desider-switch"]);
+
+        // Draw
+        {
+            let active = active.clone();
+            let knob_x = knob_x.clone();
+            da.set_draw_func(move |_, ctx, _w, _h| {
+                let on = active.get();
+                let kx = knob_x.get();
+                let r = SW_H / 2.0;
+
+                // Track — pure pill (two semicircles + rectangle)
+                if on {
+                    ctx.set_source_rgb(64.0 / 255.0, 160.0 / 255.0, 1.0);
+                } else {
+                    ctx.set_source_rgba(0.5, 0.5, 0.5, 0.3);
+                }
+                ctx.arc(r, r, r, std::f64::consts::FRAC_PI_2, 3.0 * std::f64::consts::FRAC_PI_2);
+                ctx.line_to(SW_W - r, 0.0);
+                ctx.arc(SW_W - r, r, r, 3.0 * std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2);
+                ctx.close_path();
+                ctx.fill().ok();
+
+                // Knob shadow
+                ctx.set_source_rgba(0.0, 0.0, 0.0, 0.06);
+                ctx.arc(kx, r + 1.0, KNOB_R, 0.0, 2.0 * std::f64::consts::PI);
+                ctx.fill().ok();
+
+                // Knob
+                ctx.set_source_rgb(1.0, 1.0, 1.0);
+                ctx.arc(kx, r, KNOB_R, 0.0, 2.0 * std::f64::consts::PI);
+                ctx.fill().ok();
+            });
+        }
+
+        // Tick — animate knob toward target
+        {
+            let knob_x = knob_x.clone();
+            let target_x = target_x.clone();
+            da.add_tick_callback(move |widget, _fc| {
+                let cur = knob_x.get();
+                let tgt = target_x.get();
+                let diff = tgt - cur;
+                if diff.abs() > 0.3 {
+                    knob_x.set(cur + diff * 0.25);
+                    widget.queue_draw();
+                } else if diff.abs() > 0.01 {
+                    knob_x.set(tgt);
+                    widget.queue_draw();
+                }
+                gtk4::glib::ControlFlow::Continue
+            });
+        }
+
+        // Click
+        let g = gtk::GestureClick::new();
+        {
+            let active = active.clone();
+            let target_x = target_x.clone();
+            let on_toggled = on_toggled.clone();
+            g.connect_pressed(move |_, _n, _x, _y| {
+                let new = !active.get();
+                active.set(new);
+                target_x.set(if new { KNOB_ON_X } else { KNOB_OFF_X });
+                let cb = on_toggled.borrow();
+                if let Some(ref f) = *cb {
+                    f(new);
+                }
+            });
+        }
+        da.add_controller(g);
+
+        let container = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        container.append(&da);
+
+        Self { widget: container, _da: da, active, knob_x, target_x, on_toggled }
+    }
+
+    pub fn set_active(&self, on: bool) {
+        self.active.set(on);
+        self.target_x.set(if on { KNOB_ON_X } else { KNOB_OFF_X });
+        self.knob_x.set(if on { KNOB_ON_X } else { KNOB_OFF_X });
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active.get()
+    }
+
+    pub fn connect_toggled<F: Fn(bool) + 'static>(&self, f: F) {
+        *self.on_toggled.borrow_mut() = Some(Box::new(f));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Desider slider — custom painted horizontal track + drag knob.
+// ---------------------------------------------------------------------------
+
+const SLIDER_H: f64 = 20.0;
+const SLIDER_KNOB_R: f64 = 8.0;
+const SLIDER_TRACK_H: f64 = 4.0;
+
+pub struct DesiderSlider {
+    pub widget: gtk::Box,
+    _da: gtk::DrawingArea,
+    value: Rc<Cell<f64>>,
+    lo: Rc<Cell<f64>>,
+    hi: Rc<Cell<f64>>,
+    frac: Rc<Cell<f64>>,       // visual knob position 0..1
+    tgt_frac: Rc<Cell<f64>>,   // animation target
+    on_changed: Rc<RefCell<Option<Box<dyn Fn(f64)>>>>,
+}
+
+impl DesiderSlider {
+    pub fn new() -> Self {
+        let value = Rc::new(Cell::new(0.0));
+        let lo = Rc::new(Cell::new(0.0));
+        let hi = Rc::new(Cell::new(100.0));
+        let frac = Rc::new(Cell::new(0.0));
+        let tgt_frac = Rc::new(Cell::new(0.0));
+        let track_w = Rc::new(Cell::new(0.0));
+        let on_changed: Rc<RefCell<Option<Box<dyn Fn(f64)>>>> = Rc::new(RefCell::new(None));
+
+        let da = gtk::DrawingArea::new();
+        da.set_content_height(SLIDER_H as i32);
+        da.set_hexpand(true);
+
+        // Draw
+        let fr_d = frac.clone();
+        let tw_d = track_w.clone();
+        da.set_draw_func(move |_, ctx, w, _h| {
+            let fr = fr_d.get();
+            let kr = SLIDER_KNOB_R;
+            let cy = SLIDER_H / 2.0;
+            let tr = SLIDER_TRACK_H / 2.0;
+            let tw = (w as f64 - kr * 2.0).max(0.0);
+            tw_d.set(tw);
+            let kx = kr + fr * tw;
+
+            // Track background
+            ctx.set_source_rgba(0.5, 0.5, 0.5, 0.25);
+            crate::cairo_utils::rounded_rect(ctx, kr, cy - tr, tw, tr * 2.0, tr);
+            ctx.fill().ok();
+
+            // Track filled
+            let fill_w = (kx - kr).max(0.0);
+            if fill_w > 0.0 {
+                ctx.set_source_rgb(64.0 / 255.0, 160.0 / 255.0, 1.0);
+                crate::cairo_utils::rounded_rect(ctx, kr, cy - tr, fill_w, tr * 2.0, tr);
+                ctx.fill().ok();
+            }
+
+            // Knob
+            ctx.set_source_rgb(1.0, 1.0, 1.0);
+            ctx.arc(kx, cy, kr, 0.0, 2.0 * std::f64::consts::PI);
+            ctx.fill().ok();
+
+            // Knob ring
+            ctx.set_source_rgba(0.0, 0.0, 0.0, 0.08);
+            ctx.set_line_width(1.0);
+            ctx.arc(kx, cy, kr, 0.0, 2.0 * std::f64::consts::PI);
+            ctx.stroke().ok();
+        });
+
+        // Tick
+        let fr_t = frac.clone();
+        let tf_t = tgt_frac.clone();
+        da.add_tick_callback(move |widget, _fc| {
+            let cur = fr_t.get();
+            let tgt = tf_t.get();
+            let diff = tgt - cur;
+            if diff.abs() > 0.005 {
+                fr_t.set(cur + diff * 0.30);
+                widget.queue_draw();
+            }
+            gtk4::glib::ControlFlow::Continue
+        });
+
+        // Drag
+        let start_f = Rc::new(Cell::new(0.0));
+        let v_drag = value.clone();
+        let l_drag = lo.clone();
+        let h_drag = hi.clone();
+        let tf_drag = tgt_frac.clone();
+        let sf_drag = start_f.clone();
+        let drag = gtk::GestureDrag::new();
+        drag.connect_drag_begin(move |_, _x, _y| {
+            let f = f64::clamp((v_drag.get() - l_drag.get()) / (h_drag.get() - l_drag.get()), 0.0, 1.0);
+            sf_drag.set(f);
+            tf_drag.set(f);
+        });
+        let v_upd = value.clone();
+        let l_upd = lo.clone();
+        let h_upd = hi.clone();
+        let fr_upd = frac.clone();
+        let tf_upd = tgt_frac.clone();
+        let sf_upd = start_f.clone();
+        let tw_upd = track_w.clone();
+        let oc_upd = on_changed.clone();
+        let da_upd = da.clone();
+        drag.connect_drag_update(move |_, dx, _dy| {
+            let t = tw_upd.get().max(1.0);
+            let f = f64::clamp(sf_upd.get() + dx / t, 0.0, 1.0);
+            fr_upd.set(f);
+            tf_upd.set(f);
+            let v = l_upd.get() + f * (h_upd.get() - l_upd.get());
+            v_upd.set(v);
+            let cb = oc_upd.borrow();
+            if let Some(ref f) = *cb { f(v); }
+            da_upd.queue_draw();
+        });
+        da.add_controller(drag);
+
+        // Click
+        let v_cl = value.clone();
+        let l_cl = lo.clone();
+        let h_cl = hi.clone();
+        let tf_cl = tgt_frac.clone();
+        let tw_cl = track_w.clone();
+        let oc_cl = on_changed.clone();
+        let da_cl = da.clone();
+        let click = gtk::GestureClick::new();
+        click.connect_pressed(move |_, _n, x, _y| {
+            let kr = SLIDER_KNOB_R;
+            let t = tw_cl.get().max(1.0);
+            let f = f64::clamp((x - kr) / t, 0.0, 1.0);
+            tf_cl.set(f);
+            let v = l_cl.get() + f * (h_cl.get() - l_cl.get());
+            v_cl.set(v);
+            let cb = oc_cl.borrow();
+            if let Some(ref f) = *cb { f(v); }
+            da_cl.queue_draw();
+        });
+        da.add_controller(click);
+
+        let container = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        container.set_hexpand(true);
+        container.append(&da);
+
+        Self {
+            widget: container, _da: da,
+            value, lo, hi,
+            frac: frac.clone(),
+            tgt_frac: tgt_frac.clone(),
+            on_changed,
+        }
+    }
+
+    pub fn set_range(&self, min: f64, max: f64) {
+        self.lo.set(min);
+        self.hi.set(max);
+    }
+
+    pub fn set_value(&self, v: f64) {
+        let v = f64::clamp(v, self.lo.get(), self.hi.get());
+        self.value.set(v);
+        let f = f64::clamp((v - self.lo.get()) / (self.hi.get() - self.lo.get()), 0.0, 1.0);
+        self.frac.set(f);
+        self.tgt_frac.set(f);
+    }
+
+    pub fn value(&self) -> f64 {
+        self.value.get()
+    }
+
+    pub fn connect_value_changed<F: Fn(f64) + 'static>(&self, f: F) {
+        *self.on_changed.borrow_mut() = Some(Box::new(f));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Loading spinner with optional descriptive text.
+// ---------------------------------------------------------------------------
+
+pub struct LoadingSpinner {
+    pub widget: gtk::Box,
+}
+
+impl LoadingSpinner {
+    pub fn new(text: &str) -> Self {
+        let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        box_.set_halign(gtk::Align::Center);
+        box_.set_valign(gtk::Align::Center);
+        box_.set_margin_top(16);
+        box_.set_margin_bottom(16);
+
+        let spinner = gtk::Spinner::new();
+        spinner.start();
+        box_.append(&spinner);
+
+        let label = gtk::Label::new(Some(text));
+        label.set_css_classes(&["settings-section-desc"]);
+        box_.append(&label);
+
+        Self { widget: box_ }
+    }
+}
