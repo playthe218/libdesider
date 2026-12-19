@@ -49,7 +49,6 @@ const PAM_ERROR_MSG: c_int = 3;
 const PAM_TEXT_INFO: c_int = 4;
 const PAM_CONV_ERR: c_int = 19;
 const PAM_TTY: c_int = 3;
-const PAM_AUTHTOK: c_int = 6;
 const PAM_ESTABLISH_CRED: c_int = 2;
 const PAM_DELETE_CRED: c_int = 4;
 
@@ -220,28 +219,12 @@ pub fn open_session_with_password(
     }
 
     if password.is_some() {
-        // pam_gnome_keyring / pam_kwallet look the password up through
-        // pam_get_item(PAM_AUTHTOK); they do not ask the conversation.
-        // This session stack has no pam_unix auth module, so the token has to
-        // be supplied here or the keyring session module has nothing to
-        // unlock the login keyring with.
-        let set_token = unsafe {
-            pam_set_item(
-                handle,
-                PAM_AUTHTOK,
-                conv_data.password.as_ptr() as *const c_void,
-            )
-        };
-        if set_token != PAM_SUCCESS {
-            let message = pam_message(handle, set_token);
-            unsafe {
-                pam_end(handle, set_token);
-            }
-            return Err(AuthError::Service(message));
-        }
-
-        // Run the session service's auth stack so modules like
-        // pam_gnome_keyring / pam_kwallet5 receive the password.
+        // Run the session service's auth stack.  `pam_unix` (in the PAM
+        // config) authenticates the password and stores it as PAM_AUTHTOK;
+        // pam_gnome_keyring / pam_kwallet then pick it up for the session
+        // phase.  Linux-PAM rejects an application-side
+        // `pam_set_item(PAM_AUTHTOK)` with PAM_BAD_ITEM, so the token has to
+        // come from a PAM module.
         let _ = unsafe { pam_authenticate(handle, 0) };
     }
 
