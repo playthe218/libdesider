@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use zbus::blocking::Connection;
 use zbus::proxy;
@@ -88,7 +89,7 @@ pub fn avatar_path(name: &str, hinted: Option<&Path>) -> Option<PathBuf> {
 /// This works without root, so greeters can grey out a locked account
 /// before the user even tries to log in.
 pub fn accounts_locked(name: &str) -> Option<bool> {
-    let conn = Connection::system().ok()?;
+    let conn = system_bus()?;
     let accounts = AccountsProxyBlocking::new(&conn).ok()?;
     let path = accounts.find_user_by_name(name).ok()?;
     let proxy = AccountUserProxyBlocking::builder(&conn)
@@ -101,7 +102,7 @@ pub fn accounts_locked(name: &str) -> Option<bool> {
 
 /// Ask AccountsService for cached user accounts.
 fn accounts_service_users() -> Option<Vec<User>> {
-    let conn = Connection::system().ok()?;
+    let conn = system_bus()?;
     let accounts = AccountsProxyBlocking::new(&conn).ok()?;
     let paths = accounts.list_cached_users().ok()?;
 
@@ -146,6 +147,14 @@ fn accounts_service_users() -> Option<Vec<User>> {
     }
 
     Some(users)
+}
+
+fn system_bus() -> Option<Connection> {
+    zbus::blocking::connection::Builder::system()
+        .ok()?
+        .method_timeout(Duration::from_secs(5))
+        .build()
+        .ok()
 }
 
 /// `/etc/passwd` fallback for systems without AccountsService.
@@ -196,30 +205,25 @@ fn passwd_users() -> Vec<User> {
 
 /// Look for the standard avatar files.
 fn find_icon(name: &str) -> Option<PathBuf> {
-    let candidates = [
-        PathBuf::from("/var/lib/AccountsService/icons").join(name),
-        home_dir(name).join(".face"),
-        home_dir(name).join(".face.icon"),
-    ];
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || name == "."
+    {
+        return None;
+    }
+    let mut candidates =
+        vec![PathBuf::from("/var/lib/AccountsService/icons").join(name)];
+    if let Some(home) = home_dir(name) {
+        candidates.push(home.join(".face"));
+        candidates.push(home.join(".face.icon"));
+    }
     candidates.into_iter().find(|path| path.is_file())
 }
 
-/// Resolve a user's home directory from `/etc/passwd`.
-fn home_dir(name: &str) -> PathBuf {
-    if let Ok(text) = fs::read_to_string("/etc/passwd") {
-        for line in text.lines() {
-            let mut fields = line.split(':');
-            if fields.next() != Some(name) {
-                continue;
-            }
-            let _ = fields.next(); // password
-            let _ = fields.next(); // uid
-            let _ = fields.next(); // gid
-            let _ = fields.next(); // gecos
-            if let Some(home) = fields.next() {
-                return PathBuf::from(home);
-            }
-        }
-    }
-    PathBuf::from("/nonexistent")
+/// Resolve a user's home directory through NSS, so NSS/homed/sssd users work
+/// as well as `/etc/passwd` entries.
+fn home_dir(name: &str) -> Option<PathBuf> {
+    crate::auth::passwd_info(name).map(|info| info.home)
 }
