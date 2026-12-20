@@ -166,13 +166,14 @@ fn passwd_users() -> Vec<User> {
         let shell = fields.next().unwrap_or("");
 
         let Ok(uid) = uid.parse::<u32>() else { continue };
-        if !(1000..60000).contains(&uid) {
+        if uid < 1000 {
             continue;
         }
-        if matches!(
-            shell,
-            "/usr/sbin/nologin" | "/sbin/nologin" | "/bin/false" | "/usr/bin/false" | ""
-        ) {
+        let shell_name = Path::new(shell)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if shell.trim().is_empty() || matches!(shell_name, "nologin" | "false") {
             continue;
         }
 
