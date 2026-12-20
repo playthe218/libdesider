@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use zbus::blocking::Connection;
 use zbus::proxy;
@@ -88,7 +89,7 @@ pub fn avatar_path(name: &str, hinted: Option<&Path>) -> Option<PathBuf> {
 /// This works without root, so greeters can grey out a locked account
 /// before the user even tries to log in.
 pub fn accounts_locked(name: &str) -> Option<bool> {
-    let conn = Connection::system().ok()?;
+    let conn = system_bus()?;
     let accounts = AccountsProxyBlocking::new(&conn).ok()?;
     let path = accounts.find_user_by_name(name).ok()?;
     let proxy = AccountUserProxyBlocking::builder(&conn)
@@ -101,7 +102,7 @@ pub fn accounts_locked(name: &str) -> Option<bool> {
 
 /// Ask AccountsService for cached user accounts.
 fn accounts_service_users() -> Option<Vec<User>> {
-    let conn = Connection::system().ok()?;
+    let conn = system_bus()?;
     let accounts = AccountsProxyBlocking::new(&conn).ok()?;
     let paths = accounts.list_cached_users().ok()?;
 
@@ -146,6 +147,14 @@ fn accounts_service_users() -> Option<Vec<User>> {
     }
 
     Some(users)
+}
+
+fn system_bus() -> Option<Connection> {
+    zbus::blocking::connection::Builder::system()
+        .ok()?
+        .method_timeout(Duration::from_secs(5))
+        .build()
+        .ok()
 }
 
 /// `/etc/passwd` fallback for systems without AccountsService.

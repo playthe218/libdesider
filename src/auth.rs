@@ -412,18 +412,20 @@ pub fn switch_user(user: &str) -> Result<(), String> {
 }
 
 /// Whether the account is locked according to `/etc/shadow` (`!` or `*`
-/// password prefixes).  Returns `None` when the file cannot be inspected,
-/// e.g. when the greeter runs unprivileged.
+/// password prefixes), falling back to AccountsService for NSS users.
+/// Returns `None` when neither source can determine the state.
 pub fn account_locked(user: &str) -> Option<bool> {
-    let shadow = std::fs::read_to_string("/etc/shadow").ok()?;
-    shadow.lines().find_map(|line| {
-        let mut fields = line.split(':');
-        if fields.next() != Some(user) {
-            return None;
-        }
-        let password = fields.next()?;
-        Some(is_locked(password))
-    })
+    let local = std::fs::read_to_string("/etc/shadow").ok().and_then(|shadow| {
+        shadow.lines().find_map(|line| {
+            let mut fields = line.split(':');
+            if fields.next() != Some(user) {
+                return None;
+            }
+            let password = fields.next()?;
+            Some(is_locked(password))
+        })
+    });
+    local.or_else(|| crate::users::accounts_locked(user))
 }
 
 fn is_locked(password_hash: &str) -> bool {

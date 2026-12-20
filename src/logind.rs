@@ -5,6 +5,7 @@
 //! implementation is running.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use zbus::blocking::Connection;
 use zbus::proxy;
@@ -61,7 +62,11 @@ pub struct Session {
 
 /// A fresh system-bus connection, if the bus is reachable.
 pub fn connection() -> Option<Connection> {
-    Connection::system().ok()
+    zbus::blocking::connection::Builder::system()
+        .ok()?
+        .method_timeout(Duration::from_secs(5))
+        .build()
+        .ok()
 }
 
 /// All sessions logind currently knows about.
