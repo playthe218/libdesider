@@ -239,7 +239,14 @@ pub fn open_session_with_password(
         // phase.  Linux-PAM rejects an application-side
         // `pam_set_item(PAM_AUTHTOK)` with PAM_BAD_ITEM, so the token has to
         // come from a PAM module.
-        let _ = unsafe { pam_authenticate(handle, 0) };
+        let auth = unsafe { pam_authenticate(handle, 0) };
+        if auth != PAM_SUCCESS {
+            let message = pam_message(handle, auth);
+            unsafe {
+                pam_end(handle, auth);
+            }
+            return Err(AuthError::Failed(message));
+        }
     }
 
     // The session service's account stack is the only account check for an
