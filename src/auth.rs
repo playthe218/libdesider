@@ -104,6 +104,14 @@ struct ConvData {
     password: Zeroizing<CString>,
 }
 
+impl ConvData {
+    /// Replace the password with an empty string, zeroizing the old buffer.
+    /// The conversation callback may still run during `pam_close_session`.
+    fn clear_password(&mut self) {
+        self.password = Zeroizing::new(CString::new("").expect("empty CString"));
+    }
+}
+
 /// An open PAM session.
 ///
 /// The caller must keep this handle open for as long as the session lives,
@@ -113,6 +121,10 @@ struct ConvData {
 /// `systemd-homed`.
 pub struct PamSession {
     handle: *mut c_void,
+    /// Keeps the conversation data alive for the lifetime of the PAM handle:
+    /// modules may run a conversation during close_session/delete_cred.
+    /// Freed only after `pam_end`.
+    conv_data: Option<Box<ConvData>>,
 }
 
 impl PamSession {
@@ -140,6 +152,8 @@ impl PamSession {
             }
             pam_end(handle, PAM_SUCCESS);
         }
+        // The PAM handle is gone; only now release the conversation data.
+        self.conv_data = None;
     }
 }
 
@@ -186,13 +200,13 @@ pub fn open_session_with_password(
     let password_c = CString::new(password.unwrap_or(""))
         .map_err(|_| AuthError::Internal("invalid password".into()))?;
 
-    let conv_data = ConvData {
+    let mut conv_data = Box::new(ConvData {
         user: user_c.clone(),
         password: Zeroizing::new(password_c),
-    };
+    });
     let conv = PamConv {
         conv: Some(conversation),
-        appdata_ptr: &conv_data as *const ConvData as *mut c_void,
+        appdata_ptr: &mut *conv_data as *mut ConvData as *mut c_void,
     };
 
     let mut handle: *mut c_void = ptr::null_mut();
@@ -258,6 +272,9 @@ pub fn open_session_with_password(
         }
         return Err(AuthError::Service(message));
     }
+    // The session is open; later close_session/delete_cred callbacks must
+    // never see the plaintext password.
+    conv_data.clear_password();
 
     let mut environment = Vec::new();
     let list = unsafe { pam_getenvlist(handle) };
@@ -282,7 +299,13 @@ pub fn open_session_with_password(
         }
     }
 
-    Ok((PamSession { handle }, environment))
+    Ok((
+        PamSession {
+            handle,
+            conv_data: Some(conv_data),
+        },
+        environment,
+    ))
 }
 
 /// A passwd entry resolved through NSS.
