@@ -85,12 +85,22 @@ impl AvatarCircle {
 
 /// Load a user's avatar texture from the best available source.
 pub fn load_avatar(user: &crate::users::User) -> Option<gtk::gdk::Texture> {
+    use std::io::Read;
+
     let path = crate::users::avatar_path(&user.name, user.icon.as_deref())?;
-    let metadata = std::fs::metadata(&path).ok()?;
+    // Open once and read from the same descriptor: a metadata check followed
+    // by a second path open is a TOCTOU race.
+    let file = std::fs::File::open(&path).ok()?;
+    let metadata = file.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > MAX_AVATAR_BYTES {
         return None;
     }
-    gtk::gdk::Texture::from_filename(path).ok()
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    file.take(MAX_AVATAR_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > MAX_AVATAR_BYTES {
+        return None;
+    }
+    gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from(&bytes)).ok()
 }
 
 /// Fill `container` with a circular avatar image, or the initial letter when

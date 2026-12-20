@@ -196,30 +196,25 @@ fn passwd_users() -> Vec<User> {
 
 /// Look for the standard avatar files.
 fn find_icon(name: &str) -> Option<PathBuf> {
-    let candidates = [
-        PathBuf::from("/var/lib/AccountsService/icons").join(name),
-        home_dir(name).join(".face"),
-        home_dir(name).join(".face.icon"),
-    ];
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || name == "."
+    {
+        return None;
+    }
+    let mut candidates =
+        vec![PathBuf::from("/var/lib/AccountsService/icons").join(name)];
+    if let Some(home) = home_dir(name) {
+        candidates.push(home.join(".face"));
+        candidates.push(home.join(".face.icon"));
+    }
     candidates.into_iter().find(|path| path.is_file())
 }
 
-/// Resolve a user's home directory from `/etc/passwd`.
-fn home_dir(name: &str) -> PathBuf {
-    if let Ok(text) = fs::read_to_string("/etc/passwd") {
-        for line in text.lines() {
-            let mut fields = line.split(':');
-            if fields.next() != Some(name) {
-                continue;
-            }
-            let _ = fields.next(); // password
-            let _ = fields.next(); // uid
-            let _ = fields.next(); // gid
-            let _ = fields.next(); // gecos
-            if let Some(home) = fields.next() {
-                return PathBuf::from(home);
-            }
-        }
-    }
-    PathBuf::from("/nonexistent")
+/// Resolve a user's home directory through NSS, so NSS/homed/sssd users work
+/// as well as `/etc/passwd` entries.
+fn home_dir(name: &str) -> Option<PathBuf> {
+    crate::auth::passwd_info(name).map(|info| info.home)
 }

@@ -380,6 +380,9 @@ pub fn passwd_info(user: &str) -> Option<PasswdInfo> {
 /// Drop root privileges to `user` (set groups, gid and uid), then chdir home.
 pub fn switch_user(user: &str) -> Result<(), String> {
     let info = passwd_info(user).ok_or_else(|| format!("unknown user {user}"))?;
+    if info.uid == 0 || info.gid == 0 {
+        return Err("refusing to switch to a privileged account".into());
+    }
     let user_c = CString::new(user).map_err(|_| "invalid user name".to_string())?;
     unsafe {
         if libc::initgroups(user_c.as_ptr(), info.gid as libc::gid_t) != 0 {
@@ -391,8 +394,15 @@ pub fn switch_user(user: &str) -> Result<(), String> {
         if libc::setuid(info.uid) != 0 {
             return Err("setuid failed".into());
         }
+        libc::umask(0o022);
     }
 
+    // Do not leak the root helper's environment into the session.  Callers
+    // re-apply the PAM/session environment after switch_user returns.
+    let keys: Vec<_> = std::env::vars_os().map(|(key, _)| key).collect();
+    for key in keys {
+        std::env::remove_var(key);
+    }
     std::env::set_var("HOME", &info.home);
     std::env::set_var("USER", user);
     std::env::set_var("LOGNAME", user);
@@ -764,7 +774,7 @@ unsafe extern "C" fn conversation(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_locked, passwd_info};
+    use super::{is_locked, passwd_info, switch_user};
 
     #[test]
     fn passwd_info_uses_nss() {
@@ -772,6 +782,11 @@ mod tests {
         assert_eq!(root.uid, 0);
         assert!(root.home.is_absolute());
         assert!(passwd_info("desider-no-such-user-xyz").is_none());
+    }
+
+    #[test]
+    fn switch_user_rejects_root() {
+        assert!(switch_user("root").is_err());
     }
 
     #[test]
