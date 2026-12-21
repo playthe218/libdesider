@@ -1,0 +1,44 @@
+# Maintainer: Desider Project
+# Build: cd packaging && makepkg -f
+
+pkgname=libdesider
+pkgver=0.2.0beta
+pkgrel=1
+arch=('x86_64')
+url="https://github.com/playthe218/libdesider"
+license=('LGPL-3.0-or-later')
+pkgdesc="Desider desktop ecosystem shared library"
+depends=('gtk4')
+makedepends=('rust')
+source=()
+sha256sums=()
+
+_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+build() {
+  cd "$_root"
+  export CARGO_TARGET_DIR="$srcdir/cargo-target"
+  cargo build --release --locked \
+    --manifest-path "$_root/Cargo.toml" -p "$pkgname"
+}
+
+check() {
+  cd "$_root"
+  export CARGO_TARGET_DIR="$srcdir/cargo-target"
+  cargo test --release --locked \
+    --manifest-path "$_root/Cargo.toml" -p "$pkgname"
+}
+
+package() {
+  install -Dm755 "$srcdir/cargo-target/release/libdesider.so" \
+    "$pkgdir/usr/lib/libdesider.so"
+
+  install -d "$pkgdir/usr/lib/pkgconfig"
+  sed 's|^prefix=.*|prefix=/usr|' \
+    "$_root/resources/desider.pc" \
+    > "$pkgdir/usr/lib/pkgconfig/desider.pc"
+  chmod 644 "$pkgdir/usr/lib/pkgconfig/desider.pc"
+
+  install -Dm644 "$_root/LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

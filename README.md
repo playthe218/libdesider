@@ -24,6 +24,12 @@ Shared Rust/GTK4 library for the Desider desktop.
 cargo build --release
 ```
 
+To build the Arch package from this repository:
+
+```bash
+cd packaging && makepkg -f
+```
+
 See [WIDGETS.md](WIDGETS.md) for widget usage examples.
 
 ## License

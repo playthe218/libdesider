@@ -1,6 +1,6 @@
 [package]
 name = "libdesider"
-version = "0.1.7-alpha"
+version = "0.2.0-beta"
 license = "LGPL-3.0-or-later"
 edition = "2021"
 

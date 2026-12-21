@@ -5,7 +5,7 @@ includedir=${prefix}/include/desider
 
 Name: desider
 Description: Desider desktop ecosystem shared library
-Version: 0.1.7-alpha
+Version: 0.2.0-beta
 Requires: gtk4
 Libs: -L${libdir} -ldesider
 Cflags: -I${includedir}
