@@ -33,6 +33,7 @@ type IdCallback = RefCell<Option<Box<dyn Fn(TabId)>>>;
 
 struct Inner {
     root: gtk::ScrolledWindow,
+    tabs_scroll: gtk::ScrolledWindow,
     tabs_box: gtk::Box,
     add_button: gtk::Button,
     tabs: RefCell<Vec<TabEntry>>,
@@ -54,8 +55,25 @@ impl Inner {
         // rounded left end (3px inset all around a 26px circle in 32px bar).
         self.root.set_margin_start(0);
         self.add_button.set_margin_start(if show { 0 } else { 3 });
+        self.tabs_scroll.set_visible(show);
         for entry in self.tabs.borrow().iter() {
             entry.container.set_visible(show);
+        }
+        let width = self.root.width();
+        if width > 0 {
+            self.update_scroll_limit(width);
+            self.fit_titles(width);
+        }
+    }
+
+    fn update_scroll_limit(&self, width: i32) {
+        // Keep the add button outside the scrollable tab viewport, directly
+        // to the left of the window controls.  The tab viewport may use at
+        // most the remaining width; when the tabs fit they keep their natural
+        // width so `+` still follows the last capsule.
+        let limit = (width - ADD_BUTTON_W as i32 - TAB_SPACING as i32).max(0);
+        if self.tabs_scroll.max_content_width() != limit {
+            self.tabs_scroll.set_max_content_width(limit);
         }
     }
 
@@ -88,7 +106,7 @@ impl Inner {
             let Some(bounds) = container.compute_bounds(&inner.tabs_box) else {
                 return;
             };
-            let adjustment = inner.root.hadjustment();
+            let adjustment = inner.tabs_scroll.hadjustment();
             let is_last = inner
                 .tabs
                 .borrow()
@@ -112,14 +130,15 @@ impl Inner {
         });
     }
 
-    fn fit_titles(self: &Rc<Self>, width: i32) {
+    fn fit_titles(&self, width: i32) {
         let tabs = self.tabs.borrow();
         let count = tabs.len();
         if count == 0 || width <= 0 {
             return;
         }
-        let used = ADD_BUTTON_W + TAB_SPACING * (count + 1) as f64;
-        let per_tab = ((width as f64 - used) / count as f64).max(1.0);
+        let available = (width as f64 - ADD_BUTTON_W - TAB_SPACING).max(0.0);
+        let gaps = TAB_SPACING * count.saturating_sub(1) as f64;
+        let per_tab = ((available - gaps) / count as f64).max(1.0);
         let chars = ((per_tab - TAB_CHROME_W) / APPROX_CHAR_W).floor() as i32;
         let chars = chars.clamp(TAB_MIN_CHARS, TAB_MAX_CHARS);
         for entry in tabs.iter() {
@@ -152,20 +171,40 @@ impl TabBar {
         add_button.set_focus_on_click(false);
         add_button.set_valign(gtk::Align::Center);
         add_button.set_size_request(ADD_BUTTON_W as i32, 26);
-        tabs_box.append(&add_button);
+
+        // The tabs scroll independently; the add button is a sibling outside
+        // the scrollable viewport so crowding can never push it away or make
+        // it overlap the window controls.
+        let tabs_scroll = gtk::ScrolledWindow::new();
+        tabs_scroll.add_css_class("desider-tabbar");
+        tabs_scroll.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        tabs_scroll.set_propagate_natural_width(true);
+        tabs_scroll.set_propagate_natural_height(true);
+        tabs_scroll.set_min_content_width(0);
+        tabs_scroll.set_max_content_width(0);
+        tabs_scroll.set_hexpand(false);
+        tabs_scroll.set_valign(gtk::Align::Center);
+        tabs_scroll.set_child(Some(&tabs_box));
+        tabs_scroll.set_visible(false);
+
+        let layout = gtk::Box::new(gtk::Orientation::Horizontal, TAB_SPACING as i32);
+        layout.set_valign(gtk::Align::Center);
+        layout.append(&tabs_scroll);
+        layout.append(&add_button);
 
         let root = gtk::ScrolledWindow::new();
         root.add_css_class("desider-tabbar");
-        root.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        root.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
         root.set_propagate_natural_width(false);
         root.set_propagate_natural_height(true);
         root.set_min_content_width(0);
         root.set_hexpand(true);
         root.set_valign(gtk::Align::Center);
-        root.set_child(Some(&tabs_box));
+        root.set_child(Some(&layout));
 
         let inner = Rc::new(Inner {
             root,
+            tabs_scroll,
             tabs_box,
             add_button,
             tabs: RefCell::new(Vec::new()),
@@ -203,6 +242,7 @@ impl TabBar {
                 if width != last_width.get() || count != last_count.get() {
                     last_width.set(width);
                     last_count.set(count);
+                    inner.update_scroll_limit(width);
                     inner.fit_titles(width);
                 }
                 gtk::glib::ControlFlow::Continue
@@ -316,11 +356,9 @@ impl TabBar {
             container.add_controller(middle);
         }
 
-        // Insert before the add button so `+` always follows the tabs.
-        let previous = self.inner.add_button.prev_sibling();
-        self.inner
-            .tabs_box
-            .insert_child_after(&container, previous.as_ref());
+        // Tabs live in the scrollable strip; `+` sits right after that
+        // viewport in the outer layout, so appending here keeps tabs in order.
+        self.inner.tabs_box.append(&container);
         self.inner.tabs.borrow_mut().push(TabEntry {
             id,
             container,
