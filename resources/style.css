@@ -46,23 +46,120 @@
   min-height: 0;
   padding: 0;
   margin: 0;
+  border: none;
   background: transparent;
+  background-image: none;
+  box-shadow: none;
   color: #1d1d1f;
 }
 
 .desider-topbar {
   min-height: 32px;
-  padding: 0 0 0 16px;
+  padding: 0;
   background: rgba(255, 255, 255, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 16px;
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.12);
 }
 
+.desider-titlebar-spacer {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+}
+
 .desider-window-title {
   font-size: 11pt;
   font-weight: 500;
   color: #1d1d1f;
+}
+
+/* Tab strip on type‑2 topbars */
+.desider-tabbar {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.desider-tabbar-items {
+  background: transparent;
+}
+
+.desider-tab {
+  min-height: 32px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.05);
+  transition: background 120ms ease;
+}
+
+.desider-tab:hover {
+  background: rgba(0, 0, 0, 0.10);
+}
+
+.desider-tab.active {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.desider-tab-title {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0 4px 0 14px;
+  min-height: 32px;
+  min-width: 0;
+}
+
+.desider-tab-title label {
+  font-size: 10pt;
+  font-weight: 500;
+  color: #1d1d1f;
+}
+
+.desider-tab-close {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 9px;
+  color: #1d1d1f;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.desider-tab:hover .desider-tab-close {
+  opacity: 1;
+}
+
+.desider-tab-close:hover {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.desider-tab-close:active {
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.desider-tab-add {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 13px;
+  color: #1d1d1f;
+}
+
+.desider-tab-add:hover {
+  background: rgba(0, 0, 0, 0.10);
+}
+
+.desider-tab-add:active {
+  background: rgba(0, 0, 0, 0.18);
 }
 
 .desider-window-controls {

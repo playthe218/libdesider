@@ -735,7 +735,7 @@ checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
 name = "libdesider"
-version = "0.2.0-beta"
+version = "0.2.1"
 dependencies = [
  "cairo-rs",
  "gtk4",

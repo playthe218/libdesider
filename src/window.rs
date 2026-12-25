@@ -30,6 +30,42 @@ pub fn make_window(app: &gtk::Application, title: &str) -> (gtk::ApplicationWind
     (window, content)
 }
 
+/// Let the window content fill the whole card, including the area behind the
+/// floating topbar. Used by apps that want content visible through the bar.
+pub fn extend_content_under_topbar(window: &gtk::ApplicationWindow) {
+    let Some(titlebar) = window.titlebar() else {
+        return;
+    };
+    let Some(content) = window.child() else {
+        return;
+    };
+
+    // GTK falls back to a default decorated titlebar when none is set, which
+    // would push the content down. Keep an empty zero-height titlebar in the
+    // window slot and move the real floating topbar into the content overlay.
+    window.set_titlebar(None::<&gtk::Widget>);
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.add_css_class("desider-titlebar-spacer");
+    spacer.set_size_request(-1, 0);
+    window.set_titlebar(Some(&spacer));
+
+    window.set_child(None::<&gtk::Widget>);
+    let overlay = gtk::Overlay::new();
+    overlay.add_css_class("desider-window-overlay");
+    content.set_hexpand(true);
+    content.set_vexpand(true);
+    let blur = crate::topbar_blur::TopbarBlur::new(content.upcast());
+    overlay.set_child(Some(&blur));
+
+    titlebar.set_halign(gtk::Align::Fill);
+    titlebar.set_valign(gtk::Align::Start);
+    titlebar.set_hexpand(true);
+    titlebar.set_vexpand(false);
+    overlay.add_overlay(&titlebar);
+
+    window.set_child(Some(&overlay));
+}
+
 /// Show or hide the minimize control.
 ///
 /// GTK has no window property to forbid minimizing (the compositor still
@@ -51,9 +87,34 @@ pub fn set_maximize_enabled(window: &gtk::ApplicationWindow, enabled: bool) {
     }
 }
 
+/// Append `widget` to the start (left) side of the floating topbar.
+pub fn set_topbar_start(window: &gtk::ApplicationWindow, widget: &impl IsA<gtk::Widget>) {
+    let Some(container) = find_control(window, "desider-topbar-start") else {
+        return;
+    };
+    if let Ok(container) = container.downcast::<gtk::Box>() {
+        container.append(widget);
+    }
+}
+
+/// Show or hide the centered window title on the floating topbar.
+///
+/// Applications with a tab strip hide it once tabs take over the bar.
+pub fn set_topbar_title_visible(window: &gtk::ApplicationWindow, visible: bool) {
+    if let Some(title) = find_control(window, "desider-window-title") {
+        title.set_visible(visible);
+    }
+}
+
 fn find_control(window: &gtk::ApplicationWindow, name: &str) -> Option<gtk::Widget> {
-    let titlebar = window.titlebar()?;
-    find_named(&titlebar, name)
+    if let Some(titlebar) = window.titlebar() {
+        if let Some(found) = find_named(&titlebar, name) {
+            return Some(found);
+        }
+    }
+    // `extend_content_under_topbar` moves the real topbar into the content
+    // overlay and leaves an empty spacer as the window titlebar.
+    window.child().and_then(|child| find_named(&child, name))
 }
 
 fn find_named(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
@@ -71,7 +132,7 @@ fn find_named(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
 }
 
 fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHandle {
-    let bar = gtk::CenterBox::new();
+    let bar = gtk::Overlay::new();
     bar.add_css_class("desider-topbar");
     bar.set_hexpand(true);
     bar.set_margin_start(8);
@@ -80,13 +141,29 @@ fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHan
     bar.set_margin_bottom(8);
     bar.set_overflow(gtk::Overflow::Hidden);
 
-    let label = gtk::Label::new(Some(title));
-    label.add_css_class("desider-window-title");
-    bar.set_center_widget(Some(&label));
+    // The start area expands so widgets such as the tab strip can use all the
+    // space left of the window controls.
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row.set_hexpand(true);
+
+    let start = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    start.set_widget_name("desider-topbar-start");
+    start.set_hexpand(true);
+    start.set_valign(gtk::Align::Center);
+    row.append(&start);
 
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     controls.add_css_class("desider-window-controls");
     controls.set_valign(gtk::Align::Center);
+    row.append(&controls);
+    bar.set_child(Some(&row));
+
+    let label = gtk::Label::new(Some(title));
+    label.add_css_class("desider-window-title");
+    label.set_widget_name("desider-window-title");
+    label.set_halign(gtk::Align::Center);
+    label.set_valign(gtk::Align::Center);
+    bar.add_overlay(&label);
 
     let (minimize, _) = icon_button("window-minimize-symbolic", "最小化");
     let (maximize, maximize_icon) = icon_button("window-maximize-symbolic", "最大化");
@@ -99,7 +176,6 @@ fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHan
     controls.append(&minimize);
     controls.append(&maximize);
     controls.append(&close);
-    bar.set_end_widget(Some(&controls));
 
     {
         let window = window.downgrade();
@@ -145,6 +221,7 @@ fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHan
     }
 
     let handle = gtk::WindowHandle::new();
+    handle.set_hexpand(true);
     handle.set_child(Some(&bar));
     handle
 }

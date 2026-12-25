@@ -2,13 +2,13 @@
 # Build: cd packaging && makepkg -f
 
 pkgname=libdesider
-pkgver=0.2.0beta
+pkgver=0.2.1
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/playthe218/libdesider"
 license=('LGPL-3.0-or-later')
 pkgdesc="Desider desktop ecosystem shared library"
-depends=('gtk4')
+depends=('gtk4' 'pam')
 makedepends=('rust')
 source=()
 sha256sums=()
@@ -25,6 +25,7 @@ build() {
 check() {
   cd "$_root"
   export CARGO_TARGET_DIR="$srcdir/cargo-target"
+  export LD_LIBRARY_PATH="$(rustc --print target-libdir):$CARGO_TARGET_DIR/release/deps:$CARGO_TARGET_DIR/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   cargo test --release --locked \
     --manifest-path "$_root/Cargo.toml" -p "$pkgname"
 }
@@ -32,6 +33,11 @@ check() {
 package() {
   install -Dm755 "$srcdir/cargo-target/release/libdesider.so" \
     "$pkgdir/usr/lib/libdesider.so"
+
+  # Rust dylibs depend on the toolchain's shared std at runtime.
+  local libdir
+  libdir="$(rustc --print target-libdir)"
+  install -Dm755 "$libdir"/libstd-*.so "$pkgdir/usr/lib/"
 
   install -d "$pkgdir/usr/lib/pkgconfig"
   sed 's|^prefix=.*|prefix=/usr|' \

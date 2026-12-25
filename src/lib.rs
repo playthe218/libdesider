@@ -1,5 +1,6 @@
 pub mod widgets;
 pub mod window;
+pub mod tabbar;
 pub mod theme;
 pub mod config;
 pub mod colors;
@@ -13,3 +14,4 @@ pub mod dialog;
 pub mod logind;
 pub mod network;
 pub mod sessions;
+mod topbar_blur;
