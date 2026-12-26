@@ -1,5 +1,5 @@
 # Maintainer: Desider Project
-# Build: cd packaging && makepkg -f
+# Build: cd packaging/arch && makepkg -f
 
 pkgname=libdesider
 pkgver=0.2.1
@@ -13,7 +13,7 @@ makedepends=('rust')
 source=()
 sha256sums=()
 
-_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 build() {
   cd "$_root"

@@ -27,7 +27,7 @@ cargo build --release
 To build the Arch package from this repository:
 
 ```bash
-cd packaging && makepkg -f
+cd packaging/arch && makepkg -f
 ```
 
 See [WIDGETS.md](WIDGETS.md) for widget usage examples.
