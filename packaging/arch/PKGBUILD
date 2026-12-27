@@ -2,8 +2,8 @@
 # Build: cd packaging/arch && makepkg -f
 
 pkgname=libdesider
-pkgver=0.2.1
-pkgrel=2
+pkgver=0.3.0beta
+pkgrel=1
 arch=('x86_64')
 url="https://github.com/playthe218/libdesider"
 license=('LGPL-3.0-or-later')
@@ -32,12 +32,12 @@ check() {
 
 package() {
   install -Dm755 "$srcdir/cargo-target/release/libdesider.so" \
-    "$pkgdir/usr/lib/libdesider.so"
+    "$pkgdir/usr/lib/libdesider.so.0.3.0"
+  ln -s libdesider.so.0.3.0 "$pkgdir/usr/lib/libdesider.so.0"
+  ln -s libdesider.so.0 "$pkgdir/usr/lib/libdesider.so"
 
-  # Rust dylibs depend on the toolchain's shared std at runtime.
-  local libdir
-  libdir="$(rustc --print target-libdir)"
-  install -Dm755 "$libdir"/libstd-*.so "$pkgdir/usr/lib/"
+  install -Dm644 "$_root/include/desider/desider.h" \
+    "$pkgdir/usr/include/desider/desider.h"
 
   install -d "$pkgdir/usr/lib/pkgconfig"
   sed 's|^prefix=.*|prefix=/usr|' \

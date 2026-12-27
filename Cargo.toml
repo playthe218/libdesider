@@ -1,11 +1,11 @@
 [package]
 name = "libdesider"
-version = "0.2.1"
+version = "0.3.0-beta"
 license = "LGPL-3.0-or-later"
 edition = "2021"
 
 [lib]
-crate-type = ["rlib"]
+crate-type = ["cdylib", "rlib"]
 name = "desider"
 
 [dependencies]

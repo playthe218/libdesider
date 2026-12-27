@@ -175,7 +175,7 @@ SLOT="0"
 KEYWORDS="~amd64"
 IUSE=""
 
-RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }-C prefer-dynamic -C lto=off"
+RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }-C lto=off"
 
 RDEPEND="
 	gui-libs/gtk:4
@@ -205,15 +205,8 @@ src_test() {
 }
 
 src_install() {
-	local rustlib lib
-	rustlib="$("${RUSTC}" --print target-libdir)" || die
-
 	exeinto "/usr/$(get_libdir)"
 	doexe "$(cargo_target_dir)/libdesider.so"
-	for lib in "${rustlib}"/libstd-*.so; do
-		[[ -e ${lib} ]] || continue
-		doexe "${lib}"
-	done
 
 	insinto "/usr/$(get_libdir)/pkgconfig"
 	sed \

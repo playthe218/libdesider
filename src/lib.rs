@@ -15,3 +15,4 @@ pub mod logind;
 pub mod network;
 pub mod sessions;
 mod topbar_blur;
+mod c_api;

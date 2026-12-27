@@ -1,11 +1,11 @@
 prefix=/usr/local
 exec_prefix=${prefix}
 libdir=${exec_prefix}/lib
-includedir=${prefix}/include/desider
+includedir=${prefix}/include
 
 Name: desider
 Description: Desider desktop ecosystem shared library
-Version: 0.2.1
+Version: 0.3.0-beta
 Requires: gtk4
 Libs: -L${libdir} -ldesider
 Cflags: -I${includedir}

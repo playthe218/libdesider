@@ -1,3 +1,2 @@
 [build]
-rustflags = ["-C", "prefer-dynamic"]
 rustc-wrapper = ".cargo/rustc-stable-metadata.py"
