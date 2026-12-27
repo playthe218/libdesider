@@ -62,6 +62,43 @@
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.12);
 }
 
+.desider-sidebar {
+  min-width: 250px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 16px;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.12);
+}
+
+.sidebar-row {
+  padding: 8px 12px;
+  border-radius: 12px;
+  transition: background 120ms ease;
+}
+
+.sidebar-row:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.sidebar-row.sidebar-selected {
+  background: #0080ff;
+}
+
+.sidebar-row.sidebar-selected label,
+.sidebar-row.sidebar-selected image {
+  color: #ffffff;
+}
+
+.desider-window.dark .sidebar-row:hover {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.desider-window.dark .sidebar-row.sidebar-selected,
+.desider-window.dark .sidebar-row.sidebar-selected:hover {
+  background: #0080ff;
+}
+
 .desider-titlebar-spacer {
   min-height: 0;
   padding: 0;
@@ -104,6 +141,69 @@ progressbar progress {
   background: #0080ff;
 }
 
+.desider-window.dark {
+  background: rgba(28, 28, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-topbar,
+.desider-window.dark .desider-sidebar {
+  background: rgba(38, 38, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.desider-window.dark .desider-titlebutton,
+.desider-window.dark .desider-tab-add {
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-titlebutton:hover,
+.desider-window.dark .desider-tab-add:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-titlebutton:active,
+.desider-window.dark .desider-tab-add:active {
+  background: rgba(255, 255, 255, 0.22);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-tab {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-tab:hover {
+  background: #0080ff;
+  color: #ffffff;
+}
+
+.desider-window.dark .desider-tab.active,
+.desider-window.dark .desider-tab.active:hover {
+  background: #0080ff;
+  color: #ffffff;
+}
+
+.desider-window.dark .desider-tab-title label,
+.desider-window.dark .desider-tab-close {
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-tab.active .desider-tab-title label,
+.desider-window.dark .desider-tab.active .desider-tab-close {
+  color: #ffffff;
+}
+
+.desider-window.dark .desider-window-title {
+  color: #f5f5f7;
+}
+
+.desider-window.dark progressbar trough {
+  background: rgba(255, 255, 255, 0.16);
+}
+
 .desider-tab {
   min-height: 32px;
   border-radius: 9999px;
@@ -111,8 +211,10 @@ progressbar progress {
   transition: background 120ms ease;
 }
 
-.desider-tab:hover {
-  background: rgba(0, 0, 0, 0.10);
+.desider-tab:hover,
+.desider-tab.active:hover {
+  background: #0080ff;
+  color: #ffffff;
 }
 
 .desider-tab.active {
@@ -126,6 +228,18 @@ progressbar progress {
   padding: 0 4px 0 14px;
   min-height: 32px;
   min-width: 0;
+}
+
+.desider-tab-title:hover,
+.desider-tab-title:active {
+  background: transparent;
+}
+
+.desider-window .desider-tab:hover .desider-tab-title label,
+.desider-window .desider-tab:hover .desider-tab-close,
+.desider-window .desider-tab.active:hover .desider-tab-title label,
+.desider-window .desider-tab.active:hover .desider-tab-close {
+  color: #ffffff;
 }
 
 .desider-tab-title label {
@@ -190,31 +304,33 @@ progressbar progress {
   border-radius: 13px;
   background: transparent;
   box-shadow: none;
+  outline-style: none;
+  outline-width: 0;
   color: #1d1d1f;
 }
 
 .desider-titlebutton:hover {
   border: none;
   border-radius: 13px;
-  background: rgba(200, 200, 200, 0.35);
+  background: rgba(0, 0, 0, 0.10);
   color: #1d1d1f;
 }
 
 .desider-titlebutton:active {
   border: none;
   border-radius: 13px;
-  background: rgba(180, 180, 180, 0.5);
+  background: rgba(0, 0, 0, 0.18);
   color: #1d1d1f;
 }
 
-.desider-titlebutton.close:hover {
+.desider-window .desider-titlebutton.close:hover {
   border: none;
   border-radius: 13px;
   background: #e81123;
   color: white;
 }
 
-.desider-titlebutton.close:active {
+.desider-window .desider-titlebutton.close:active {
   border: none;
   border-radius: 13px;
   background: #bf0f1d;

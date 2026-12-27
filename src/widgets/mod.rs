@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// A sidebar row composed of an icon and a label.
+#[derive(Clone)]
 pub struct SidebarRow {
     widget: gtk::Box,
 }
@@ -12,10 +13,11 @@ impl SidebarRow {
     pub fn new(icon_name: &str, title: &str) -> Self {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.set_css_classes(&["sidebar-row"]);
-        row.set_margin_start(8);
-        row.set_margin_end(8);
-        row.set_margin_top(8);
-        row.set_margin_bottom(8);
+        row.set_margin_start(2);
+        row.set_margin_end(2);
+        row.set_margin_top(2);
+        row.set_margin_bottom(2);
+        row.set_cursor_from_name(Some("pointer"));
 
         let image = gtk::Image::from_icon_name(icon_name);
         image.set_pixel_size(16);
@@ -32,6 +34,25 @@ impl SidebarRow {
 
     pub fn widget(&self) -> &gtk::Box {
         &self.widget
+    }
+
+    pub fn set_selected(&self, selected: bool) {
+        if selected {
+            self.widget.add_css_class("sidebar-selected");
+        } else {
+            self.widget.remove_css_class("sidebar-selected");
+        }
+    }
+
+    pub fn is_selected(&self) -> bool {
+        self.widget.has_css_class("sidebar-selected")
+    }
+
+    pub fn connect_clicked<F: Fn() + 'static>(&self, f: F) {
+        let gesture = gtk::GestureClick::new();
+        gesture.set_button(gtk::gdk::BUTTON_PRIMARY);
+        gesture.connect_released(move |_, _, _, _| f());
+        self.widget.add_controller(gesture);
     }
 }
 
