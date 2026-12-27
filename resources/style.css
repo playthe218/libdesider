@@ -88,6 +88,22 @@
   background: transparent;
 }
 
+progressbar trough {
+  min-height: 6px;
+  border: none;
+  box-shadow: none;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+progressbar progress {
+  min-height: 6px;
+  border: none;
+  box-shadow: none;
+  border-radius: 9999px;
+  background: #0080ff;
+}
+
 .desider-tab {
   min-height: 32px;
   border-radius: 9999px;
@@ -167,11 +183,11 @@
 }
 
 .desider-titlebutton {
-  min-width: 32px;
-  min-height: 32px;
+  min-width: 26px;
+  min-height: 26px;
   padding: 0;
   border: none;
-  border-radius: 0;
+  border-radius: 13px;
   background: transparent;
   box-shadow: none;
   color: #1d1d1f;
@@ -179,28 +195,28 @@
 
 .desider-titlebutton:hover {
   border: none;
-  border-radius: 0;
+  border-radius: 13px;
   background: rgba(200, 200, 200, 0.35);
   color: #1d1d1f;
 }
 
 .desider-titlebutton:active {
   border: none;
-  border-radius: 0;
+  border-radius: 13px;
   background: rgba(180, 180, 180, 0.5);
   color: #1d1d1f;
 }
 
 .desider-titlebutton.close:hover {
   border: none;
-  border-radius: 0;
+  border-radius: 13px;
   background: #e81123;
   color: white;
 }
 
 .desider-titlebutton.close:active {
   border: none;
-  border-radius: 0;
+  border-radius: 13px;
   background: #bf0f1d;
   color: white;
 }
@@ -239,7 +255,7 @@
 .hsi-na .hsi-circle { background: #c0c0c0; }
 
 .hsi-circle {
-  border-radius: 9999px;
+  border-radius: 13px;
   min-width: 44px;
   min-height: 44px;
 }

@@ -76,12 +76,13 @@ impl DesiderSwitch {
                 let kx = knob_x.get();
                 let r = SW_H / 2.0;
 
-                // Track — pure pill (two semicircles + rectangle)
-                if on {
-                    ctx.set_source_rgb(64.0 / 255.0, 160.0 / 255.0, 1.0);
-                } else {
-                    ctx.set_source_rgba(0.5, 0.5, 0.5, 0.3);
-                }
+                // Track — pure pill (two semicircles + rectangle) with smooth color transition
+                let t = ((kx - KNOB_OFF_X) / (KNOB_ON_X - KNOB_OFF_X)).clamp(0.0, 1.0);
+                let cr = 0.5 * (1.0 - t);
+                let cg = 0.5 * (1.0 - t) + (128.0 / 255.0) * t;
+                let cb = 0.5 * (1.0 - t) + t;
+                let ca = 0.3 * (1.0 - t) + t;
+                ctx.set_source_rgba(cr, cg, cb, ca);
                 ctx.arc(r, r, r, std::f64::consts::FRAC_PI_2, 3.0 * std::f64::consts::FRAC_PI_2);
                 ctx.line_to(SW_W - r, 0.0);
                 ctx.arc(SW_W - r, r, r, 3.0 * std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2);
@@ -211,7 +212,7 @@ impl DesiderSlider {
             // Track filled
             let fill_w = (kx - kr).max(0.0);
             if fill_w > 0.0 {
-                ctx.set_source_rgb(64.0 / 255.0, 160.0 / 255.0, 1.0);
+                ctx.set_source_rgb(0.0, 128.0 / 255.0, 1.0);
                 crate::cairo_utils::rounded_rect(ctx, kr, cy - tr, fill_w, tr * 2.0, tr);
                 ctx.fill().ok();
             }

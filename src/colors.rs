@@ -20,7 +20,7 @@ fn defaults() -> HashMap<&'static str, String> {
     m.insert("selected_bg", "#3584e4".into());
     m.insert("selected_fg", "#ffffff".into());
     m.insert("borders",     "#cdd0d5".into());
-    m.insert("accent",      "#3584e4".into());
+    m.insert("accent",      "#0080ff".into());
     m.insert("titlebar_bg", "#e8e8e8".into());
     m.insert("base",        "#ffffff".into());
     m.insert("text_primary","#2e3436".into());

@@ -205,6 +205,12 @@ impl ConfirmDialog {
         self.inner.text.set_label(text);
     }
 
+    /// Insert a custom widget at the top of the dialog card.
+    pub fn set_content(&self, widget: &impl IsA<gtk::Widget>) {
+        self.inner.text.set_visible(false);
+        self.inner.card.prepend(widget);
+    }
+
     /// Change the cancel button label (default `取消`).
     pub fn set_cancel_label(&self, label: &str) {
         self.inner.cancel.set_label(label);

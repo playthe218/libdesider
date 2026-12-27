@@ -152,9 +152,10 @@ fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHan
     start.set_valign(gtk::Align::Center);
     row.append(&start);
 
-    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     controls.add_css_class("desider-window-controls");
     controls.set_valign(gtk::Align::Center);
+    controls.set_margin_end(3);
     row.append(&controls);
     bar.set_child(Some(&row));
 
@@ -238,6 +239,6 @@ fn icon_button(icon_name: &str, tooltip: &str) -> (gtk::Button, gtk::Image) {
     // Square hit area, independent of the titlebar height or icon size.
     button.set_halign(gtk::Align::Center);
     button.set_valign(gtk::Align::Center);
-    button.set_size_request(32, 32);
+    button.set_size_request(26, 26);
     (button, image)
 }
