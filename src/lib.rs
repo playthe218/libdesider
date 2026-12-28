@@ -1,3 +1,4 @@
+pub mod animation;
 pub mod widgets;
 pub mod window;
 pub mod tabbar;

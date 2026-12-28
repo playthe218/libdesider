@@ -7,17 +7,28 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub struct SidebarRow {
     widget: gtk::Box,
+    button: gtk::Button,
 }
 
 impl SidebarRow {
     pub fn new(icon_name: &str, title: &str) -> Self {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        // Keep the outer `GtkBox` as the public widget for API compatibility.
+        // The interactive part is a real `GtkButton` so GTK provides hover,
+        // pressed (`:active`), keyboard activation and focus handling itself.
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         row.set_css_classes(&["sidebar-row"]);
         row.set_margin_start(2);
         row.set_margin_end(2);
         row.set_margin_top(2);
         row.set_margin_bottom(2);
-        row.set_cursor_from_name(Some("pointer"));
+
+        let button = gtk::Button::new();
+        button.set_css_classes(&["sidebar-row-button"]);
+        button.set_hexpand(true);
+
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        content.set_hexpand(true);
+        content.set_halign(gtk::Align::Fill);
 
         let image = gtk::Image::from_icon_name(icon_name);
         image.set_pixel_size(16);
@@ -26,10 +37,15 @@ impl SidebarRow {
         label.set_halign(gtk::Align::Start);
         label.set_hexpand(true);
 
-        row.append(&image);
-        row.append(&label);
+        content.append(&image);
+        content.append(&label);
+        button.set_child(Some(&content));
+        row.append(&button);
 
-        Self { widget: row }
+        Self {
+            widget: row,
+            button,
+        }
     }
 
     pub fn widget(&self) -> &gtk::Box {
@@ -49,10 +65,7 @@ impl SidebarRow {
     }
 
     pub fn connect_clicked<F: Fn() + 'static>(&self, f: F) {
-        let gesture = gtk::GestureClick::new();
-        gesture.set_button(gtk::gdk::BUTTON_PRIMARY);
-        gesture.connect_released(move |_, _, _, _| f());
-        self.widget.add_controller(gesture);
+        self.button.connect_clicked(move |_| f());
     }
 }
 
@@ -90,10 +103,8 @@ impl DesiderSwitch {
 
         // Draw
         {
-            let active = active.clone();
             let knob_x = knob_x.clone();
             da.set_draw_func(move |_, ctx, _w, _h| {
-                let on = active.get();
                 let kx = knob_x.get();
                 let r = SW_H / 2.0;
 
@@ -177,6 +188,37 @@ impl DesiderSwitch {
 
     pub fn connect_toggled<F: Fn(bool) + 'static>(&self, f: F) {
         *self.on_toggled.borrow_mut() = Some(Box::new(f));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Desider checkbox — check mark indicating an enabled/on option.
+// ---------------------------------------------------------------------------
+
+pub struct DesiderCheckbox {
+    pub widget: gtk::CheckButton,
+}
+
+impl DesiderCheckbox {
+    pub fn new() -> Self {
+        let check = gtk::CheckButton::new();
+        check.set_css_classes(&["desider-checkbox"]);
+        check.set_valign(gtk::Align::Center);
+        Self { widget: check }
+    }
+
+    pub fn set_active(&self, on: bool) {
+        self.widget.set_active(on);
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.widget.is_active()
+    }
+
+    pub fn connect_toggled<F: Fn(bool) + 'static>(&self, f: F) {
+        self.widget.connect_toggled(move |check| {
+            f(check.is_active());
+        });
     }
 }
 
@@ -341,10 +383,20 @@ impl DesiderSlider {
 
     pub fn set_value(&self, v: f64) {
         let v = f64::clamp(v, self.lo.get(), self.hi.get());
+        let prev = self.value.get();
         self.value.set(v);
         let f = f64::clamp((v - self.lo.get()) / (self.hi.get() - self.lo.get()), 0.0, 1.0);
         self.frac.set(f);
         self.tgt_frac.set(f);
+        // Programmatic updates must repaint: the tick callback only redraws when
+        // the animated knob is still catching up to its target.
+        self._da.queue_draw();
+        if (v - prev).abs() > f64::EPSILON {
+            let cb = self.on_changed.borrow();
+            if let Some(ref cb) = *cb {
+                cb(v);
+            }
+        }
     }
 
     pub fn value(&self) -> f64 {
@@ -353,6 +405,42 @@ impl DesiderSlider {
 
     pub fn connect_value_changed<F: Fn(f64) + 'static>(&self, f: F) {
         *self.on_changed.borrow_mut() = Some(Box::new(f));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Desider text entry — styled single-line input.
+// ---------------------------------------------------------------------------
+
+pub struct DesiderEntry {
+    pub widget: gtk::Entry,
+}
+
+impl DesiderEntry {
+    pub fn new(placeholder: &str) -> Self {
+        let entry = gtk::Entry::new();
+        entry.set_placeholder_text(Some(placeholder));
+        entry.add_css_class("desider-entry");
+        entry.set_valign(gtk::Align::Center);
+        Self { widget: entry }
+    }
+
+    pub fn text(&self) -> String {
+        self.widget.text().to_string()
+    }
+
+    pub fn set_text(&self, text: &str) {
+        self.widget.set_text(text);
+    }
+
+    pub fn set_placeholder(&self, text: &str) {
+        self.widget.set_placeholder_text(Some(text));
+    }
+
+    pub fn connect_changed<F: Fn(&str) + 'static>(&self, f: F) {
+        self.widget.connect_changed(move |entry| {
+            f(entry.text().as_str());
+        });
     }
 }
 

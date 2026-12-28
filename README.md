@@ -5,9 +5,10 @@ C++ applications.
 
 `libdesider` provides the common infrastructure used by Desider applications:
 
-- `window` — frosted-card windows with a floating topbar and window controls
-- `widgets` — switches, sliders and sidebar rows
+- `window` — frosted-card windows with a floating topbar and window controls; Type-1 sidebar windows with an animated explanation mode
+- `widgets` — switches, checkboxes, sliders, text entries and sidebar rows
 - `theme` / `colors` — Adwaita theme setup and user colour overrides
+- `animation` — optional animated page transitions via `libdesider-animation` at runtime (instant fallback when absent)
 - `users` / `auth` — account discovery and PAM authentication / session helpers
 - `avatar` / `backdrop` / `dialog` — avatar circles, blurred wallpaper and in-window dialogs
 - `sessions` / `logind` — desktop session files and session management

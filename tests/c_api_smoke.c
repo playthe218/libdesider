@@ -87,7 +87,7 @@ int main(void)
         desider_theme_init();
 
         GtkApplication *app = gtk_application_new(
-            "io.github.playthe218.DesiderCapiSmoke", G_APPLICATION_NON_UNIQUE);
+            "io.github.desider-project.DesiderCapiSmoke", G_APPLICATION_NON_UNIQUE);
         CHECK(app != NULL);
         GError *error = NULL;
         CHECK(g_application_register(G_APPLICATION(app), NULL, &error));
@@ -150,6 +150,17 @@ int main(void)
             desider_switch_set_active(toggle, 1);
             CHECK(desider_switch_is_active(toggle) == 1);
             desider_switch_free(toggle);
+        }
+
+        DesiderCheckbox *checkbox = desider_checkbox_new();
+        CHECK(checkbox != NULL);
+        if (checkbox) {
+            CHECK(desider_checkbox_widget(checkbox) != NULL);
+            desider_checkbox_set_active(checkbox, 1);
+            CHECK(desider_checkbox_is_active(checkbox) == 1);
+            desider_checkbox_set_active(checkbox, 0);
+            CHECK(desider_checkbox_is_active(checkbox) == 0);
+            desider_checkbox_free(checkbox);
         }
 
         DesiderSlider *slider = desider_slider_new();

@@ -20,6 +20,15 @@
   background: transparent;
 }
 
+/* Dim the window's own 1px border along with the dialog scrim. */
+.desider-window.desider-dialog-open {
+  border-color: rgba(0, 0, 0, 0.42);
+}
+
+.desider-window.dark.desider-dialog-open {
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
 /* Sidebar container */
 .sidebar-container {
   background: @theme_bg_color;
@@ -63,8 +72,7 @@
 }
 
 .desider-sidebar {
-  min-width: 250px;
-  padding: 4px;
+  padding: 0;
   background: rgba(255, 255, 255, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 16px;
@@ -72,31 +80,128 @@
 }
 
 .sidebar-row {
+  padding: 0;
+  background: transparent;
+}
+
+.sidebar-row button,
+.sidebar-row-button {
   padding: 8px 12px;
+  min-height: 0;
+  border: none;
   border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
   transition: background 120ms ease;
 }
 
-.sidebar-row:hover {
+.sidebar-row button:hover {
   background: rgba(0, 0, 0, 0.08);
 }
 
-.sidebar-row.sidebar-selected {
+.sidebar-row button:active {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.sidebar-row.sidebar-selected button,
+.sidebar-row.sidebar-selected button:hover,
+.sidebar-row.sidebar-selected button:active {
   background: #0080ff;
 }
 
-.sidebar-row.sidebar-selected label,
-.sidebar-row.sidebar-selected image {
+.sidebar-row.sidebar-selected button label,
+.sidebar-row.sidebar-selected button image {
   color: #ffffff;
 }
 
-.desider-window.dark .sidebar-row:hover {
+.desider-window.dark .sidebar-row button:hover {
   background: rgba(255, 255, 255, 0.10);
 }
 
-.desider-window.dark .sidebar-row.sidebar-selected,
-.desider-window.dark .sidebar-row.sidebar-selected:hover {
+.desider-window.dark .sidebar-row button:active {
+  background: rgba(255, 255, 255, 0.20);
+}
+
+.desider-window.dark .sidebar-row.sidebar-selected button,
+.desider-window.dark .sidebar-row.sidebar-selected button:hover,
+.desider-window.dark .sidebar-row.sidebar-selected button:active {
   background: #0080ff;
+}
+
+/* Type-1 sidebar navigation keeps its inner inset; the media page fills the
+   card edge to edge so there is no gap between the image and the border. */
+.desider-sidebar-navigation {
+  padding: 4px;
+}
+
+/* Type-1 explanation mode: sidebar widens to half and carries the media. */
+.desider-explanation-media {
+  border-radius: 15px;
+  background: rgba(0, 0, 0, 0.10);
+}
+
+.desider-explanation-media frame,
+.desider-explanation-media scrolledwindow,
+.desider-explanation-media viewport {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.desider-explanation-panel {
+  background: transparent;
+}
+
+.desider-explanation-title {
+  color: #1d1d1f;
+  font-size: 18pt;
+  font-weight: 700;
+}
+
+.desider-explanation-info {
+  color: rgba(29, 29, 31, 0.72);
+  font-size: 11.5pt;
+}
+
+.desider-explanation-exit {
+  min-height: 36px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 10px;
+  background: #0080ff;
+  color: #ffffff;
+  box-shadow: none;
+  font-size: 10.5pt;
+  font-weight: 600;
+  transition: background 120ms ease;
+}
+
+.desider-explanation-exit:hover {
+  background: #0074e8;
+  color: #ffffff;
+}
+
+.desider-explanation-exit:active {
+  background: #0068d0;
+  color: #ffffff;
+}
+
+.desider-explanation-exit:focus-visible {
+  outline: 2px solid rgba(0, 128, 255, 0.45);
+  outline-offset: 2px;
+}
+
+.desider-window.dark .desider-explanation-media {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.desider-window.dark .desider-explanation-title {
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-explanation-info {
+  color: rgba(245, 245, 247, 0.72);
 }
 
 .desider-titlebar-spacer {
@@ -173,6 +278,130 @@ progressbar progress {
 .desider-window.dark .desider-tab {
   background: rgba(255, 255, 255, 0.08);
   color: #f5f5f7;
+}
+
+/* Checkbox */
+.desider-checkbox {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.desider-checkbox check {
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.06);
+  box-shadow: none;
+  color: #ffffff;
+  -gtk-icon-source: none;
+}
+
+.desider-checkbox:hover check {
+  border-color: rgba(0, 0, 0, 0.42);
+  background: rgba(0, 0, 0, 0.10);
+}
+
+.desider-checkbox:active check {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.desider-checkbox:checked check {
+  border-color: #0080ff;
+  background: #0080ff;
+  -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
+}
+
+.desider-checkbox:checked:hover check {
+  border-color: #0074e8;
+  background: #0074e8;
+}
+
+.desider-checkbox:checked:active check {
+  border-color: #0068d0;
+  background: #0068d0;
+}
+
+.desider-checkbox:focus-visible check {
+  outline: 2px solid rgba(0, 128, 255, 0.45);
+  outline-offset: 2px;
+}
+
+.desider-window.dark .desider-checkbox check {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.desider-window.dark .desider-checkbox:hover check {
+  border-color: rgba(255, 255, 255, 0.48);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.desider-window.dark .desider-checkbox:active check {
+  background: rgba(255, 255, 255, 0.20);
+}
+
+.desider-window.dark .desider-checkbox:checked check {
+  border-color: #0080ff;
+  background: #0080ff;
+}
+
+.desider-window.dark .desider-checkbox:checked:hover check {
+  border-color: #1a8cff;
+  background: #1a8cff;
+}
+
+.desider-window.dark .desider-checkbox:checked:active check {
+  border-color: #0074e8;
+  background: #0074e8;
+}
+
+/* Text entry */
+.desider-entry {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.10);
+  color: #1d1d1f;
+  box-shadow: none;
+  outline: none;
+}
+
+.desider-entry:focus {
+  border-color: #0080ff;
+  background: rgba(0, 0, 0, 0.14);
+  box-shadow: none;
+  outline: none;
+}
+
+.desider-entry placeholder {
+  color: rgba(29, 29, 31, 0.45);
+}
+
+.desider-entry selection {
+  background: #0080ff;
+  color: #ffffff;
+}
+
+.desider-window.dark .desider-entry {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-entry:focus {
+  border-color: #0080ff;
+  background: rgba(0, 0, 0, 0.36);
+}
+
+.desider-window.dark .desider-entry placeholder {
+  color: rgba(245, 245, 247, 0.45);
 }
 
 .desider-window.dark .desider-tab:hover {
@@ -567,4 +796,40 @@ window.desider-popup-window {
 
 .desider-dialog-danger:hover {
   background: rgba(255, 69, 58, 1);
+}
+
+/* Dark-mode text on dialog cards and buttons */
+.desider-window.dark .desider-dialog-card {
+  background: rgba(38, 38, 42, 0.76);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-dialog-text {
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-dialog-button {
+  background: rgba(255, 255, 255, 0.10);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-dialog-button:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
+}
+
+.desider-window.dark .desider-dialog-danger {
+  background: rgba(255, 69, 58, 0.95);
+  color: #ffffff;
+}
+
+.desider-window.dark .desider-dialog-danger:hover {
+  background: rgba(255, 69, 58, 1);
+  color: #ffffff;
+}
+
+.desider-window.dark .sidebar-row button,
+.desider-window.dark .sidebar-row-button {
+  color: #f5f5f7;
 }

@@ -6,6 +6,8 @@
 
 use gtk4 as gtk;
 use gtk4::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 fn portal_prefers_dark() -> bool {
     let Ok(conn) = zbus::blocking::Connection::session() else {
@@ -102,14 +104,255 @@ fn bind_dark_mode(window: &gtk::ApplicationWindow) {
     });
 }
 
+/// Width of the Type-1 sidebar in normal (navigation) mode, in logical pixels.
+const SIDEBAR_WIDTH: i32 = 250;
+/// Duration of the normal <-> explanation sidebar width transition.
+const EXPLANATION_ANIM_MS: u32 = 360;
+
+struct ExplanationState {
+    root: gtk::Box,
+    sidebar_card: gtk::Box,
+    sidebar_stack: gtk::Stack,
+    right_stack: gtk::Stack,
+    media_slot: gtk::Box,
+    title: gtk::Label,
+    description: gtk::Label,
+    active: Cell<bool>,
+    exited: RefCell<Vec<Rc<dyn Fn()>>>,
+}
+
+/// Controller for a Type-1 sidebar window's explanation mode.
+///
+/// In explanation mode the sidebar smoothly widens to take half of the window
+/// and shows a media widget (an image, video, or any other `GtkWidget`).  The
+/// right half shows a title, a description and a built-in button that leaves
+/// explanation mode again.  Outside explanation mode the window is the regular
+/// Type-1 layout: a 250px navigation sidebar and the page content on the right.
+///
+/// Cloning the controller is cheap and refers to the same window mode.
+#[derive(Clone)]
+pub struct ExplanationMode {
+    inner: Rc<ExplanationState>,
+}
+
+impl std::fmt::Debug for ExplanationMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExplanationMode")
+            .field("active", &self.inner.active.get())
+            .finish()
+    }
+}
+
+impl ExplanationMode {
+    fn new(
+        root: gtk::Box,
+        sidebar_card: gtk::Box,
+        sidebar_stack: gtk::Stack,
+        right_stack: gtk::Stack,
+        media_slot: gtk::Box,
+        title: gtk::Label,
+        description: gtk::Label,
+        exit_button: gtk::Button,
+    ) -> Self {
+        let state = Rc::new(ExplanationState {
+            root,
+            sidebar_card,
+            sidebar_stack,
+            right_stack,
+            media_slot,
+            title,
+            description,
+            active: Cell::new(false),
+            exited: RefCell::new(Vec::new()),
+        });
+
+        // The button lives inside the window; hold only a weak controller
+        // reference so the widgets do not form a reference cycle.
+        let weak = Rc::downgrade(&state);
+        exit_button.connect_clicked(move |_| {
+            if let Some(state) = weak.upgrade() {
+                exit_explanation(&state);
+            }
+        });
+
+        Self { inner: state }
+    }
+
+    /// Whether the window is currently in explanation mode (including while
+    /// the sidebar is still animating in or out).
+    pub fn is_active(&self) -> bool {
+        self.inner.active.get()
+    }
+
+    /// Set the widget shown in the expanded sidebar while in explanation mode.
+    ///
+    /// Any previous media widget is removed.  Images (`gtk::Picture`), videos
+    /// (`gtk::Video`) and arbitrary widgets are accepted; the widget is made
+    /// expand to fill the media area.
+    pub fn set_media<W: IsA<gtk::Widget>>(&self, media: &W) {
+        let slot = &self.inner.media_slot;
+        while let Some(child) = slot.first_child() {
+            slot.remove(&child);
+        }
+        let media_widget = media.as_ref();
+        media_widget.set_hexpand(true);
+        media_widget.set_vexpand(true);
+        if let Some(picture) = media_widget.downcast_ref::<gtk::Picture>() {
+            picture.set_can_shrink(true);
+        }
+
+        // A picture or video reports its full intrinsic size as natural width
+        // (a 4K wallpaper asks for 3840px).  In a non-homogeneous GtkBox that
+        // would let the sidebar jump to its natural width during the width
+        // animation and snap back at the end.  A non-propagating scrolled
+        // window keeps the media's huge natural size from leaking into the
+        // sidebar's measure while still filling the whole media area.
+        let frame = gtk::ScrolledWindow::new();
+        frame.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
+        frame.set_propagate_natural_width(false);
+        frame.set_propagate_natural_height(false);
+        frame.set_hexpand(true);
+        frame.set_vexpand(true);
+        frame.add_css_class("desider-explanation-media-frame");
+        frame.set_child(Some(media_widget));
+        slot.append(&frame);
+    }
+
+    /// Set the title shown on the right side in explanation mode.
+    pub fn set_title(&self, title: &str) {
+        self.inner.title.set_label(title);
+    }
+
+    /// Set the information text shown below the title in explanation mode.
+    pub fn set_description(&self, description: &str) {
+        self.inner.description.set_label(description);
+    }
+
+    /// Enter explanation mode, widening the sidebar to half the window.
+    pub fn enter(&self) {
+        enter_explanation(&self.inner);
+    }
+
+    /// Leave explanation mode, returning the sidebar to its normal width.
+    ///
+    /// The built-in exit button calls this automatically.
+    pub fn exit(&self) {
+        exit_explanation(&self.inner);
+    }
+
+    /// Run `f` whenever explanation mode is left (via the exit button or
+    /// [`ExplanationMode::exit`]).
+    pub fn connect_exited<F: Fn() + 'static>(&self, f: F) {
+        self.inner.exited.borrow_mut().push(Rc::new(f));
+    }
+}
+
+/// Target sidebar width for explanation mode: exactly half of the root row,
+/// minus half of the gap between the two cards.
+fn explanation_width(root: &gtk::Box) -> i32 {
+    let width = if root.width() > 0 { root.width() } else { 760 - 12 };
+    ((width - root.spacing().max(0)) / 2).max(SIDEBAR_WIDTH)
+}
+
+/// Current outer width of the sidebar, whether the fixed width request is set
+/// (normal mode / mid-animation) or the parent is splitting space evenly
+/// (expanded explanation mode).
+fn current_sidebar_width(state: &ExplanationState) -> i32 {
+    let requested = state.sidebar_card.size_request().0;
+    if requested > 0 {
+        requested
+    } else {
+        explanation_width(&state.root)
+    }
+}
+
+fn enter_explanation(state: &Rc<ExplanationState>) {
+    if state.active.get() {
+        return;
+    }
+    state.active.set(true);
+    // Fade the old stack pages out before switching.  The sidebar media
+    // fades straight in; the right panel fades in while sliding up.  Without
+    // libdesider-animation the stacks switch instantly.
+    crate::animation::fade_through(&state.sidebar_stack, "explanation");
+    crate::animation::slide_up_fade(&state.right_stack, "explanation");
+
+    // Start from the currently allocated width and animate nonlinearly to a
+    // 50/50 split.  Without libdesider-animation this applies instantly.
+    state.root.set_homogeneous(false);
+    let from = current_sidebar_width(state);
+    state.sidebar_card.set_size_request(from, -1);
+    let target = explanation_width(&state.root);
+    crate::animation::animate_sidebar_width(
+        &state.root,
+        &state.sidebar_card,
+        from,
+        target,
+        EXPLANATION_ANIM_MS,
+        true,
+    );
+}
+
+fn exit_explanation(state: &Rc<ExplanationState>) {
+    if !state.active.get() {
+        return;
+    }
+    state.active.set(false);
+
+    // Start from the half-width layout and animate back to the fixed sidebar.
+    let from = current_sidebar_width(state);
+    state.root.set_homogeneous(false);
+    state.sidebar_card.set_size_request(from, -1);
+    crate::animation::fade_through(&state.sidebar_stack, "navigation");
+    crate::animation::slide_up_fade(&state.right_stack, "content");
+    crate::animation::animate_sidebar_width(
+        &state.root,
+        &state.sidebar_card,
+        from,
+        SIDEBAR_WIDTH,
+        EXPLANATION_ANIM_MS,
+        false,
+    );
+
+    let callbacks: Vec<Rc<dyn Fn()>> = state.exited.borrow().clone();
+    for callback in callbacks {
+        callback();
+    }
+}
+
 /// Build a Type-1 Desider window with a floating left sidebar and a content area.
 ///
 /// Returns `(window, sidebar, content)` where `sidebar` is a vertical `gtk::Box`
 /// for navigation items (such as `SidebarRow`) and `content` is the main right-hand area.
+///
+/// For windows that also support explanation mode, use
+/// [`make_sidebar_window_with_explanation`]; this function is the regular
+/// Type-1 constructor and keeps the original three-value signature.
 pub fn make_sidebar_window(
     app: &gtk::Application,
     title: &str,
 ) -> (gtk::ApplicationWindow, gtk::Box, gtk::Box) {
+    let (window, sidebar, content, _explanation) = make_sidebar_window_with_explanation(app, title);
+    (window, sidebar, content)
+}
+
+/// Build a Type-1 Desider window that supports explanation mode.
+///
+/// Returns `(window, sidebar, content, explanation)` where `sidebar` and
+/// `content` are the usual navigation and page containers.  Configure the
+/// [`ExplanationMode`] with its media, title and description, then call
+/// [`ExplanationMode::enter`] to let the sidebar widen to half the window and
+/// show the explanation layout.  Calling [`ExplanationMode::exit`] (or pressing
+/// the built-in exit button) restores the normal Type-1 layout.
+pub fn make_sidebar_window_with_explanation(
+    app: &gtk::Application,
+    title: &str,
+) -> (
+    gtk::ApplicationWindow,
+    gtk::Box,
+    gtk::Box,
+    ExplanationMode,
+) {
     let window = gtk::ApplicationWindow::new(app);
     window.set_title(Some(title));
     window.set_default_size(760, 520);
@@ -133,9 +376,15 @@ pub fn make_sidebar_window(
     sidebar_card.add_css_class("desider-sidebar");
     // Fixed pixel width in normal Type-1 mode; it must not take a share of
     // the window width when the window is resized.
-    sidebar_card.set_size_request(250, -1);
+    sidebar_card.set_size_request(SIDEBAR_WIDTH, -1);
     sidebar_card.set_hexpand(false);
     sidebar_card.set_vexpand(true);
+    sidebar_card.set_overflow(gtk::Overflow::Hidden);
+
+    let navigation_page = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    navigation_page.add_css_class("desider-sidebar-navigation");
+    navigation_page.set_hexpand(true);
+    navigation_page.set_vexpand(true);
 
     let sidebar_title = gtk::Label::new(Some(title));
     sidebar_title.add_css_class("sidebar-header-title");
@@ -146,11 +395,35 @@ pub fn make_sidebar_window(
     let sidebar_title_handle = gtk::WindowHandle::new();
     sidebar_title_handle.set_hexpand(true);
     sidebar_title_handle.set_child(Some(&sidebar_title));
-    sidebar_card.append(&sidebar_title_handle);
+    navigation_page.append(&sidebar_title_handle);
 
     let sidebar_body = gtk::Box::new(gtk::Orientation::Vertical, 2);
     sidebar_body.set_vexpand(true);
-    sidebar_card.append(&sidebar_body);
+    navigation_page.append(&sidebar_body);
+
+    // Expanded-sidebar media area.  The whole card can still drag the window
+    // while it is showing the image/video.
+    let media_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    media_slot.set_hexpand(true);
+    media_slot.set_vexpand(true);
+    let media_handle = gtk::WindowHandle::new();
+    media_handle.add_css_class("desider-explanation-media");
+    media_handle.set_hexpand(true);
+    media_handle.set_vexpand(true);
+    media_handle.set_overflow(gtk::Overflow::Hidden);
+    media_handle.set_child(Some(&media_slot));
+
+    let sidebar_stack = gtk::Stack::new();
+    sidebar_stack.set_hexpand(true);
+    sidebar_stack.set_vexpand(true);
+    // Hidden pages must not contribute to the sidebar's natural width: the
+    // media page may contain a full-resolution image or video.
+    sidebar_stack.set_hhomogeneous(false);
+    sidebar_stack.set_vhomogeneous(false);
+    sidebar_stack.add_named(&navigation_page, Some("navigation"));
+    sidebar_stack.add_named(&media_handle, Some("explanation"));
+    sidebar_stack.set_visible_child_name("navigation");
+    sidebar_card.append(&sidebar_stack);
 
     let right_overlay = gtk::Overlay::new();
     right_overlay.set_hexpand(true);
@@ -159,7 +432,63 @@ pub fn make_sidebar_window(
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_hexpand(true);
     content.set_vexpand(true);
-    right_overlay.set_child(Some(&content));
+
+    let explanation_panel = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    explanation_panel.add_css_class("desider-explanation-panel");
+    explanation_panel.set_hexpand(true);
+    explanation_panel.set_vexpand(true);
+    explanation_panel.set_valign(gtk::Align::Fill);
+    // Match the normal Type-1 page margins so the title starts at the same
+    // vertical position as the page title in navigation mode.
+    explanation_panel.set_margin_top(56);
+    explanation_panel.set_margin_bottom(24);
+    explanation_panel.set_margin_start(24);
+    explanation_panel.set_margin_end(24);
+
+    let explanation_title = gtk::Label::new(None);
+    explanation_title.add_css_class("desider-explanation-title");
+    explanation_title.set_halign(gtk::Align::Start);
+    explanation_title.set_xalign(0.0);
+    explanation_title.set_wrap(true);
+    explanation_title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    explanation_title.set_justify(gtk::Justification::Left);
+    explanation_title.set_max_width_chars(36);
+    explanation_title.set_natural_wrap_mode(gtk::NaturalWrapMode::Word);
+
+    let explanation_description = gtk::Label::new(None);
+    explanation_description.add_css_class("desider-explanation-info");
+    explanation_description.set_halign(gtk::Align::Start);
+    explanation_description.set_xalign(0.0);
+    explanation_description.set_wrap(true);
+    explanation_description.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    explanation_description.set_justify(gtk::Justification::Left);
+    explanation_description.set_max_width_chars(44);
+    explanation_description.set_natural_wrap_mode(gtk::NaturalWrapMode::Word);
+
+    let exit_button = gtk::Button::with_label("退出说明模式");
+    exit_button.add_css_class("desider-explanation-exit");
+    exit_button.set_halign(gtk::Align::End);
+    exit_button.set_valign(gtk::Align::End);
+
+    // Pushes the exit button into the bottom-right corner while the title and
+    // description stay at the top.
+    let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    spacer.set_vexpand(true);
+
+    explanation_panel.append(&explanation_title);
+    explanation_panel.append(&explanation_description);
+    explanation_panel.append(&spacer);
+    explanation_panel.append(&exit_button);
+
+    let right_stack = gtk::Stack::new();
+    right_stack.set_hexpand(true);
+    right_stack.set_vexpand(true);
+    right_stack.set_hhomogeneous(false);
+    right_stack.set_vhomogeneous(false);
+    right_stack.add_named(&content, Some("content"));
+    right_stack.add_named(&explanation_panel, Some("explanation"));
+    right_stack.set_visible_child_name("content");
+    right_overlay.set_child(Some(&right_stack));
 
     let top_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     top_row.set_hexpand(true);
@@ -226,7 +555,18 @@ pub fn make_sidebar_window(
     root.append(&right_overlay);
     window.set_child(Some(&root));
 
-    (window, sidebar_body, content)
+    let explanation = ExplanationMode::new(
+        root,
+        sidebar_card,
+        sidebar_stack,
+        right_stack,
+        media_slot,
+        explanation_title,
+        explanation_description,
+        exit_button,
+    );
+
+    (window, sidebar_body, content, explanation)
 }
 
 /// Create the standard Desider window for `app`.

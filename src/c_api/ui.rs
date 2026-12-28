@@ -16,6 +16,7 @@ pub type DesiderVoidCallback = Option<extern "C" fn(*mut c_void)>;
 pub type DesiderBoolCallback = Option<extern "C" fn(c_int, *mut c_void)>;
 pub type DesiderIdCallback = Option<extern "C" fn(u64, *mut c_void)>;
 pub type DesiderDoubleCallback = Option<extern "C" fn(f64, *mut c_void)>;
+pub type DesiderStringCallback = Option<extern "C" fn(*const c_char, *mut c_void)>;
 
 fn guard_ui<T>(fallback: T, f: impl FnOnce() -> T) -> T {
     if !ensure_gtk_initialized() {
@@ -540,6 +541,79 @@ pub extern "C" fn desider_switch_connect_toggled(
     });
 }
 
+pub struct DesiderCheckbox {
+    inner: crate::widgets::DesiderCheckbox,
+}
+
+#[no_mangle]
+pub extern "C" fn desider_checkbox_new() -> *mut DesiderCheckbox {
+    guard_ui(ptr::null_mut(), || {
+        Box::into_raw(Box::new(DesiderCheckbox {
+            inner: crate::widgets::DesiderCheckbox::new(),
+        }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn desider_checkbox_free(checkbox: *mut DesiderCheckbox) {
+    guard_ui((), || {
+        if !checkbox.is_null() {
+            unsafe { drop(Box::from_raw(checkbox)) };
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn desider_checkbox_widget(
+    checkbox: *mut DesiderCheckbox,
+) -> *mut gtk::ffi::GtkWidget {
+    guard_ui(ptr::null_mut(), || {
+        if checkbox.is_null() {
+            return ptr::null_mut();
+        }
+        widget_ptr(&unsafe { &*checkbox }.inner.widget)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn desider_checkbox_set_active(checkbox: *mut DesiderCheckbox, active: c_int) {
+    guard_ui((), || {
+        if !checkbox.is_null() {
+            unsafe { (*checkbox).inner.set_active(active != 0) };
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn desider_checkbox_is_active(checkbox: *mut DesiderCheckbox) -> c_int {
+    guard_ui(0, || {
+        if checkbox.is_null() {
+            return 0;
+        }
+        unsafe { (*checkbox).inner.is_active() as c_int }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn desider_checkbox_connect_toggled(
+    checkbox: *mut DesiderCheckbox,
+    callback: DesiderBoolCallback,
+    user_data: *mut c_void,
+) {
+    guard_ui((), || {
+        if checkbox.is_null() {
+            return;
+        }
+        unsafe {
+            (*checkbox).inner.connect_toggled(move |active| {
+                if let Some(callback) = callback {
+                    callback(active as c_int, user_data);
+                }
+            });
+        }
+    });
+}
+
 pub struct DesiderSlider {
     inner: crate::widgets::DesiderSlider,
 }
@@ -614,6 +688,101 @@ pub extern "C" fn desider_slider_connect_value_changed(
             (*slider).inner.connect_value_changed(move |value| {
                 if let Some(callback) = callback {
                     callback(value, user_data);
+                }
+            });
+        }
+    });
+}
+
+pub struct DesiderEntry {
+    inner: crate::widgets::DesiderEntry,
+}
+
+#[no_mangle]
+pub extern "C" fn desider_entry_new(placeholder: *const c_char) -> *mut DesiderEntry {
+    guard_ui(ptr::null_mut(), || {
+        let placeholder = if placeholder.is_null() {
+            String::new()
+        } else {
+            match take_string(placeholder, "entry placeholder") {
+                Ok(value) => value,
+                Err(message) => {
+                    set_last_error(&message);
+                    return ptr::null_mut();
+                }
+            }
+        };
+        Box::into_raw(Box::new(DesiderEntry {
+            inner: crate::widgets::DesiderEntry::new(&placeholder),
+        }))
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn desider_entry_free(entry: *mut DesiderEntry) {
+    guard_ui((), || {
+        if !entry.is_null() {
+            unsafe { drop(Box::from_raw(entry)) };
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn desider_entry_widget(entry: *mut DesiderEntry) -> *mut gtk::ffi::GtkWidget {
+    guard_ui(ptr::null_mut(), || {
+        if entry.is_null() {
+            return ptr::null_mut();
+        }
+        widget_ptr(&unsafe { &*entry }.inner.widget)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn desider_entry_set_text(entry: *mut DesiderEntry, text: *const c_char) {
+    guard_ui((), || {
+        if entry.is_null() {
+            return;
+        }
+        match take_string(text, "entry text") {
+            Ok(value) => unsafe { (*entry).inner.set_text(&value) },
+            Err(message) => set_last_error(&message),
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn desider_entry_set_placeholder(
+    entry: *mut DesiderEntry,
+    text: *const c_char,
+) {
+    guard_ui((), || {
+        if entry.is_null() {
+            return;
+        }
+        match take_string(text, "entry placeholder") {
+            Ok(value) => unsafe { (*entry).inner.set_placeholder(&value) },
+            Err(message) => set_last_error(&message),
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn desider_entry_connect_changed(
+    entry: *mut DesiderEntry,
+    callback: DesiderStringCallback,
+    user_data: *mut c_void,
+) {
+    guard_ui((), || {
+        if entry.is_null() {
+            return;
+        }
+        unsafe {
+            (*entry).inner.connect_changed(move |text| {
+                if let Some(callback) = callback {
+                    let text = text.replace('\0', " ");
+                    if let Ok(text) = std::ffi::CString::new(text) {
+                        callback(text.as_ptr(), user_data);
+                    }
                 }
             });
         }

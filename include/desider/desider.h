@@ -357,7 +357,9 @@ void desider_tabbar_connect_close(DesiderTabBar *tabbar,
 
 typedef struct DesiderSidebarRow DesiderSidebarRow;
 typedef struct DesiderSwitch DesiderSwitch;
+typedef struct DesiderCheckbox DesiderCheckbox;
 typedef struct DesiderSlider DesiderSlider;
+typedef struct DesiderEntry DesiderEntry;
 typedef struct DesiderSpinner DesiderSpinner;
 
 DesiderSidebarRow *desider_sidebar_row_new(const char *icon_name,
@@ -381,6 +383,15 @@ void desider_switch_connect_toggled(DesiderSwitch *toggle,
                                     DesiderBoolCallback callback,
                                     void *user_data);
 
+DesiderCheckbox *desider_checkbox_new(void);
+void desider_checkbox_free(DesiderCheckbox *checkbox);
+GtkWidget *desider_checkbox_widget(DesiderCheckbox *checkbox);
+void desider_checkbox_set_active(DesiderCheckbox *checkbox, int active);
+int desider_checkbox_is_active(DesiderCheckbox *checkbox);
+void desider_checkbox_connect_toggled(DesiderCheckbox *checkbox,
+                                      DesiderBoolCallback callback,
+                                      void *user_data);
+
 DesiderSlider *desider_slider_new(void);
 void desider_slider_free(DesiderSlider *slider);
 GtkWidget *desider_slider_widget(DesiderSlider *slider);
@@ -392,6 +403,17 @@ typedef void (*DesiderDoubleCallback)(double value, void *user_data);
 void desider_slider_connect_value_changed(DesiderSlider *slider,
                                           DesiderDoubleCallback callback,
                                           void *user_data);
+
+DesiderEntry *desider_entry_new(const char *placeholder);
+void desider_entry_free(DesiderEntry *entry);
+GtkWidget *desider_entry_widget(DesiderEntry *entry);
+void desider_entry_set_text(DesiderEntry *entry, const char *text);
+void desider_entry_set_placeholder(DesiderEntry *entry, const char *text);
+
+typedef void (*DesiderStringCallback)(const char *text, void *user_data);
+void desider_entry_connect_changed(DesiderEntry *entry,
+                                   DesiderStringCallback callback,
+                                   void *user_data);
 
 DesiderSpinner *desider_spinner_new(const char *text);
 void desider_spinner_free(DesiderSpinner *spinner);
