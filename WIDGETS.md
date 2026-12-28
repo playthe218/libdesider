@@ -122,6 +122,27 @@ sidebar.append(my_nav_row.widget());
 content.append(&my_page);
 ```
 
+### Sidebar + topbar layouts (Type 1+2 / Type 2+1)
+
+`make_sidebar_window()` uses the default Type 1+2 layout: the sidebar takes
+the full window height and the topbar occupies the remaining width to its
+right.  The same is available explicitly with a `SidebarLayout`:
+
+```rust
+use desider::window::{self, SidebarLayout};
+
+// Type 1+2: sidebar full height, topbar in the remaining width.
+let (win, sidebar, content) =
+    window::make_sidebar_window_with_layout(app, "Title", SidebarLayout::Type1Plus2);
+
+// Type 2+1: topbar full width, sidebar in the remaining height below it.
+let (win, sidebar, content) =
+    window::make_sidebar_window_with_layout(app, "Title", SidebarLayout::Type2Plus1);
+```
+
+`make_sidebar_window_with_explanation_layout(app, title, layout)` offers the
+same choice together with an `ExplanationMode` controller.
+
 ### Explanation mode
 
 `make_sidebar_window_with_explanation()` returns the same three values plus an

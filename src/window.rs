@@ -320,6 +320,26 @@ fn exit_explanation(state: &Rc<ExplanationState>) {
     }
 }
 
+/// How a sidebar and the window's topbar share the window.
+///
+/// The names mirror the two window types being combined: Type 1 is the
+/// sidebar window and Type 2 is the topbar window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidebarLayout {
+    /// Type 1+2: the sidebar occupies the full window height first; the topbar
+    /// then occupies the remaining width to the right of the sidebar.
+    Type1Plus2,
+    /// Type 2+1: the topbar occupies the full window width first; the sidebar
+    /// then occupies the remaining height below the topbar.
+    Type2Plus1,
+}
+
+impl Default for SidebarLayout {
+    fn default() -> Self {
+        Self::Type1Plus2
+    }
+}
+
 /// Build a Type-1 Desider window with a floating left sidebar and a content area.
 ///
 /// Returns `(window, sidebar, content)` where `sidebar` is a vertical `gtk::Box`
@@ -332,7 +352,20 @@ pub fn make_sidebar_window(
     app: &gtk::Application,
     title: &str,
 ) -> (gtk::ApplicationWindow, gtk::Box, gtk::Box) {
-    let (window, sidebar, content, _explanation) = make_sidebar_window_with_explanation(app, title);
+    make_sidebar_window_with_layout(app, title, SidebarLayout::Type1Plus2)
+}
+
+/// Build a sidebar window using an explicit [`SidebarLayout`].
+///
+/// This is [`make_sidebar_window`] with control over whether the sidebar or the
+/// topbar claims the full dimension first (Type 1+2 or Type 2+1).
+pub fn make_sidebar_window_with_layout(
+    app: &gtk::Application,
+    title: &str,
+    layout: SidebarLayout,
+) -> (gtk::ApplicationWindow, gtk::Box, gtk::Box) {
+    let (window, sidebar, content, _explanation) =
+        make_sidebar_window_with_explanation_layout(app, title, layout);
     (window, sidebar, content)
 }
 
@@ -353,6 +386,26 @@ pub fn make_sidebar_window_with_explanation(
     gtk::Box,
     ExplanationMode,
 ) {
+    make_sidebar_window_with_explanation_layout(app, title, SidebarLayout::Type1Plus2)
+}
+
+/// Build a sidebar window that supports explanation mode with an explicit
+/// [`SidebarLayout`] (Type 1+2 or Type 2+1).
+///
+/// Explanation mode keeps working in both layouts: the sidebar animation and
+/// overlay pages operate on the sidebar/content row only, so the topbar stays
+/// put whether it shares the row (Type 1+2) or spans the full width above it
+/// (Type 2+1).
+pub fn make_sidebar_window_with_explanation_layout(
+    app: &gtk::Application,
+    title: &str,
+    layout: SidebarLayout,
+) -> (
+    gtk::ApplicationWindow,
+    gtk::Box,
+    gtk::Box,
+    ExplanationMode,
+) {
     let window = gtk::ApplicationWindow::new(app);
     window.set_title(Some(title));
     window.set_default_size(760, 520);
@@ -364,7 +417,13 @@ pub fn make_sidebar_window_with_explanation(
     spacer.set_size_request(-1, 0);
     window.set_titlebar(Some(&spacer));
 
-    let root = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    // In Type 1+2 the gap between sidebar and topbar/content matches the
+    // outer window inset (6px) so the topbar lines up with the sidebar card.
+    let root_spacing = match layout {
+        SidebarLayout::Type1Plus2 => 6,
+        SidebarLayout::Type2Plus1 => 8,
+    };
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, root_spacing);
     root.set_hexpand(true);
     root.set_vexpand(true);
     root.set_margin_top(6);
@@ -395,6 +454,9 @@ pub fn make_sidebar_window_with_explanation(
     let sidebar_title_handle = gtk::WindowHandle::new();
     sidebar_title_handle.set_hexpand(true);
     sidebar_title_handle.set_child(Some(&sidebar_title));
+    // Type 2+1 puts the full-width topbar above the sidebar, so the title
+    // lives in the topbar instead of the sidebar.
+    sidebar_title_handle.set_visible(layout == SidebarLayout::Type1Plus2);
     navigation_page.append(&sidebar_title_handle);
 
     let sidebar_body = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -490,70 +552,48 @@ pub fn make_sidebar_window_with_explanation(
     right_stack.set_visible_child_name("content");
     right_overlay.set_child(Some(&right_stack));
 
-    let top_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    top_row.set_hexpand(true);
-    top_row.set_valign(gtk::Align::Start);
-    top_row.set_margin_top(4);
-    top_row.set_margin_end(3);
-    let spacer_top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    spacer_top.set_hexpand(true);
-    top_row.append(&spacer_top);
-
-    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    controls.add_css_class("desider-window-controls");
-    controls.set_valign(gtk::Align::Center);
-    let (minimize, _) = icon_button("window-minimize-symbolic", "最小化");
-    let (maximize, maximize_icon) = icon_button("window-maximize-symbolic", "最大化");
-    let (close, _) = icon_button("window-close-symbolic", "关闭");
-    close.add_css_class("close");
-    minimize.set_widget_name("desider-minimize");
-    maximize.set_widget_name("desider-maximize");
-    close.set_widget_name("desider-close");
-    controls.append(&minimize);
-    controls.append(&maximize);
-    controls.append(&close);
-    {
-        let w = window.clone();
-        minimize.connect_clicked(move |_| w.minimize());
+    // Reuse the Type-2 capsule topbar so the sidebar layouts keep the same
+    // frosted background, controls and drag behaviour.
+    let topbar = make_titlebar(&window, title);
+    topbar.handle.set_hexpand(true);
+    topbar.handle.set_halign(gtk::Align::Fill);
+    topbar.handle.set_valign(gtk::Align::Start);
+    // Type 1+2 already has the sidebar title, so the topbar carries no title
+    // there; Type 2+1 shows the title in the full-width topbar.
+    topbar
+        .title
+        .set_visible(layout == SidebarLayout::Type2Plus1);
+    if layout == SidebarLayout::Type1Plus2 {
+        // Align the capsule's top and sides with the sidebar card: the root
+        // margin and spacing already provide the 6px insets.
+        topbar.bar.set_margin_start(0);
+        topbar.bar.set_margin_end(0);
+        topbar.bar.set_margin_top(0);
+        topbar.bar.set_margin_bottom(0);
     }
-    {
-        let w = window.clone();
-        maximize.connect_clicked(move |_| {
-            if w.is_maximized() {
-                w.unmaximize();
-            } else {
-                w.maximize();
-            }
-        });
-    }
-    {
-        let w = window.clone();
-        close.connect_clicked(move |_| w.close());
-    }
-    {
-        let maximize_button = maximize.clone();
-        let maximize_icon = maximize_icon.clone();
-        window.connect_notify_local(Some("maximized"), move |w, _| {
-            if w.is_maximized() {
-                maximize_icon.set_icon_name(Some("window-restore-symbolic"));
-                maximize_button.set_tooltip_text(Some("还原"));
-            } else {
-                maximize_icon.set_icon_name(Some("window-maximize-symbolic"));
-                maximize_button.set_tooltip_text(Some("最大化"));
-            }
-        });
-    }
-    top_row.append(&controls);
-
-    let top_handle = gtk::WindowHandle::new();
-    top_handle.set_hexpand(true);
-    top_handle.set_valign(gtk::Align::Start);
-    top_handle.set_child(Some(&top_row));
-    right_overlay.add_overlay(&top_handle);
 
     root.append(&sidebar_card);
     root.append(&right_overlay);
-    window.set_child(Some(&root));
+
+    match layout {
+        SidebarLayout::Type1Plus2 => {
+            // Sidebar takes the full height; the topbar lives inside the right
+            // column, so it only occupies the remaining width.
+            right_overlay.add_overlay(&topbar.handle);
+            window.set_child(Some(&root));
+        }
+        SidebarLayout::Type2Plus1 => {
+            // Topbar takes the full width first; the sidebar/content row fills
+            // the remaining height below it.
+            root.set_margin_top(0);
+            let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            outer.set_hexpand(true);
+            outer.set_vexpand(true);
+            outer.append(&topbar.handle);
+            outer.append(&root);
+            window.set_child(Some(&outer));
+        }
+    }
 
     let explanation = ExplanationMode::new(
         root,
@@ -582,7 +622,7 @@ pub fn make_window(app: &gtk::Application, title: &str) -> (gtk::ApplicationWind
     bind_dark_mode(&window);
 
     let titlebar = make_titlebar(&window, title);
-    window.set_titlebar(Some(&titlebar));
+    window.set_titlebar(Some(&titlebar.handle));
 
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.add_css_class("desider-window-content");
@@ -694,14 +734,25 @@ fn find_named(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     None
 }
 
-fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHandle {
+/// The reusable capsule topbar: the drag handle mounted in the window, its
+/// frosted surface (used to adjust the inset) and the centered title label
+/// (which sidebar layouts may hide).
+struct Titlebar {
+    handle: gtk::WindowHandle,
+    bar: gtk::Overlay,
+    title: gtk::Label,
+}
+
+fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> Titlebar {
     let bar = gtk::Overlay::new();
     bar.add_css_class("desider-topbar");
     bar.set_hexpand(true);
-    bar.set_margin_start(8);
-    bar.set_margin_end(8);
-    bar.set_margin_top(8);
-    bar.set_margin_bottom(8);
+    // Keep this inset identical to the sidebar window's outer 6px margin so
+    // every topbar (Type 2, Type 1+2, Type 2+1) has the same edge spacing.
+    bar.set_margin_start(6);
+    bar.set_margin_end(6);
+    bar.set_margin_top(6);
+    bar.set_margin_bottom(6);
     bar.set_overflow(gtk::Overflow::Hidden);
 
     // The start area expands so widgets such as the tab strip can use all the
@@ -787,7 +838,11 @@ fn make_titlebar(window: &gtk::ApplicationWindow, title: &str) -> gtk::WindowHan
     let handle = gtk::WindowHandle::new();
     handle.set_hexpand(true);
     handle.set_child(Some(&bar));
-    handle
+    Titlebar {
+        handle,
+        bar,
+        title: label,
+    }
 }
 
 fn icon_button(icon_name: &str, tooltip: &str) -> (gtk::Button, gtk::Image) {
