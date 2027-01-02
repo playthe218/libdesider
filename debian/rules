@@ -1,0 +1,31 @@
+#!/usr/bin/make -f
+
+export CARGO_TARGET_DIR = $(CURDIR)/debian/cargo-target
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	cargo build --release --locked
+
+override_dh_auto_test:
+
+override_dh_auto_clean:
+	rm -rf debian/cargo-target
+
+override_dh_auto_install:
+	install -d debian/libdesider/usr/lib
+	install -m755 $(CARGO_TARGET_DIR)/release/libdesider.so debian/libdesider/usr/lib/libdesider.so.0.3.0
+	ln -s libdesider.so.0.3.0 debian/libdesider/usr/lib/libdesider.so.0
+	ln -s libdesider.so.0 debian/libdesider/usr/lib/libdesider.so
+	install -Dm644 include/desider/desider.h debian/libdesider/usr/include/desider/desider.h
+	install -d debian/libdesider/usr/lib/pkgconfig
+	sed 's|^prefix=.*|prefix=/usr|' resources/desider.pc > debian/libdesider/usr/lib/pkgconfig/desider.pc
+	chmod 644 debian/libdesider/usr/lib/pkgconfig/desider.pc
+	install -d debian/libdesider/usr/src/desider/libdesider
+	cp -r Cargo.toml Cargo.lock build.rs src resources include tests README.md WIDGETS.md LICENSE \
+		debian/libdesider/usr/src/desider/libdesider/
+
+override_dh_install:

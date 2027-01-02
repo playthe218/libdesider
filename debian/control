@@ -1,0 +1,21 @@
+Source: libdesider
+Section: libs
+Priority: optional
+Maintainer: playthe218 <coreplain1004@gmail.com>
+Build-Depends: debhelper-compat (= 13), cargo, rustc, libgtk-4-dev, libpam0g-dev, pkg-config
+Standards-Version: 4.6.2
+Homepage: https://github.com/playthe218/libdesider
+Rules-Requires-Root: no
+
+Package: libdesider
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Suggests: libdesider-animation
+Description: shared Rust/GTK4 library for the Desider desktop
+ Shared infrastructure for Desider applications, including windows,
+ widgets, themes and a beta C ABI for C/C++ callers.
+ .
+ The package contains the compiled shared library, C headers,
+ pkg-config metadata and the Rust crate source under
+ /usr/src/desider/libdesider so other Desider Rust projects can
+ build against the installed library.

@@ -18,3 +18,13 @@ desktop.ini
 # makepkg work directories inside packaging/
 /packaging/arch/src/
 /packaging/arch/pkg/
+
+# Debian package build artifacts
+/debian/.debhelper/
+/debian/cargo-target/
+/debian/tmp/
+/debian/files
+/debian/debhelper-build-stamp
+/debian/*.debhelper
+/debian/*.substvars
+/debian/libdesider/
