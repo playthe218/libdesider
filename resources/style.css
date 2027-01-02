@@ -16,6 +16,13 @@
   color: #1d1d1f;
 }
 
+/* Maximized windows fill the work area edge to edge: drop the floating-card
+   corner radius and outer shadow so the corners are square. */
+.desider-window.desider-maximized {
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .desider-window-content {
   background: transparent;
 }
@@ -65,7 +72,7 @@
 .desider-topbar {
   min-height: 32px;
   padding: 0;
-  background: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 16px;
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.12);
@@ -73,7 +80,7 @@
 
 .desider-sidebar {
   padding: 0;
-  background: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 16px;
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.12);
@@ -254,7 +261,7 @@ progressbar progress {
 
 .desider-window.dark .desider-topbar,
 .desider-window.dark .desider-sidebar {
-  background: rgba(38, 38, 42, 0.72);
+  background: rgba(38, 38, 42, 0.37);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 

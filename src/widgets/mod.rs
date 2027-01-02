@@ -3,6 +3,9 @@ use gtk4::{self as gtk};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+mod indicator;
+pub use indicator::IndicatorBar;
+
 /// A sidebar row composed of an icon and a label.
 #[derive(Clone)]
 pub struct SidebarRow {
@@ -86,7 +89,38 @@ pub struct DesiderSwitch {
     active: Rc<Cell<bool>>,
     knob_x: Rc<Cell<f64>>,
     target_x: Rc<Cell<f64>>,
-    on_toggled: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
+    on_toggled: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
+}
+
+/// Animate the switch knob only while it is actually moving.  The tick
+/// callback returns Break once the knob reaches its target, so an idle switch
+/// never keeps the main loop awake.
+fn ensure_switch_tick(
+    da: &gtk::DrawingArea,
+    knob_x: Rc<Cell<f64>>,
+    target_x: Rc<Cell<f64>>,
+    running: Rc<Cell<bool>>,
+) {
+    if running.replace(true) {
+        return;
+    }
+    da.add_tick_callback(move |widget, _| {
+        let cur = knob_x.get();
+        let tgt = target_x.get();
+        let diff = tgt - cur;
+        if diff.abs() > 0.3 {
+            knob_x.set(cur + diff * 0.25);
+            widget.queue_draw();
+            gtk::glib::ControlFlow::Continue
+        } else {
+            if diff.abs() > 0.01 {
+                knob_x.set(tgt);
+                widget.queue_draw();
+            }
+            running.set(false);
+            gtk::glib::ControlFlow::Break
+        }
+    });
 }
 
 impl DesiderSwitch {
@@ -94,7 +128,8 @@ impl DesiderSwitch {
         let active = Rc::new(Cell::new(false));
         let knob_x = Rc::new(Cell::new(KNOB_OFF_X));
         let target_x = Rc::new(Cell::new(KNOB_OFF_X));
-        let on_toggled: Rc<RefCell<Option<Box<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
+        let on_toggled: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
+        let tick_running = Rc::new(Cell::new(false));
 
         let da = gtk::DrawingArea::new();
         da.set_content_width(SW_W as i32);
@@ -133,37 +168,27 @@ impl DesiderSwitch {
             });
         }
 
-        // Tick — animate knob toward target
-        {
-            let knob_x = knob_x.clone();
-            let target_x = target_x.clone();
-            da.add_tick_callback(move |widget, _fc| {
-                let cur = knob_x.get();
-                let tgt = target_x.get();
-                let diff = tgt - cur;
-                if diff.abs() > 0.3 {
-                    knob_x.set(cur + diff * 0.25);
-                    widget.queue_draw();
-                } else if diff.abs() > 0.01 {
-                    knob_x.set(tgt);
-                    widget.queue_draw();
-                }
-                gtk4::glib::ControlFlow::Continue
-            });
-        }
-
         // Click
         let g = gtk::GestureClick::new();
         {
             let active = active.clone();
+            let knob_x = knob_x.clone();
             let target_x = target_x.clone();
             let on_toggled = on_toggled.clone();
+            let da_click = da.clone();
+            let tick_running = tick_running.clone();
             g.connect_pressed(move |_, _n, _x, _y| {
                 let new = !active.get();
                 active.set(new);
                 target_x.set(if new { KNOB_ON_X } else { KNOB_OFF_X });
-                let cb = on_toggled.borrow();
-                if let Some(ref f) = *cb {
+                ensure_switch_tick(
+                    &da_click,
+                    knob_x.clone(),
+                    target_x.clone(),
+                    tick_running.clone(),
+                );
+                let cb = on_toggled.borrow().clone();
+                if let Some(f) = cb {
                     f(new);
                 }
             });
@@ -187,7 +212,7 @@ impl DesiderSwitch {
     }
 
     pub fn connect_toggled<F: Fn(bool) + 'static>(&self, f: F) {
-        *self.on_toggled.borrow_mut() = Some(Box::new(f));
+        *self.on_toggled.borrow_mut() = Some(Rc::new(f));
     }
 }
 
@@ -238,7 +263,44 @@ pub struct DesiderSlider {
     hi: Rc<Cell<f64>>,
     frac: Rc<Cell<f64>>,       // visual knob position 0..1
     tgt_frac: Rc<Cell<f64>>,   // animation target
-    on_changed: Rc<RefCell<Option<Box<dyn Fn(f64)>>>>,
+    on_changed: Rc<RefCell<Option<Rc<dyn Fn(f64)>>>>,
+}
+
+/// Convert a value to a 0..1 knob position, tolerating a degenerate or
+/// non-finite range instead of producing NaN.
+fn slider_fraction(lo: f64, hi: f64, value: f64) -> f64 {
+    if !lo.is_finite() || !hi.is_finite() || !value.is_finite() || hi <= lo {
+        0.0
+    } else {
+        ((value - lo) / (hi - lo)).clamp(0.0, 1.0)
+    }
+}
+
+/// Animate the slider knob only while it is actually moving.
+fn ensure_slider_tick(
+    da: &gtk::DrawingArea,
+    frac: Rc<Cell<f64>>,
+    target_frac: Rc<Cell<f64>>,
+    running: Rc<Cell<bool>>,
+) {
+    if running.replace(true) {
+        return;
+    }
+    da.add_tick_callback(move |widget, _| {
+        let cur = frac.get();
+        let tgt = target_frac.get();
+        let diff = tgt - cur;
+        if diff.abs() > 0.005 {
+            frac.set(cur + diff * 0.30);
+            widget.queue_draw();
+            gtk::glib::ControlFlow::Continue
+        } else {
+            frac.set(tgt);
+            widget.queue_draw();
+            running.set(false);
+            gtk::glib::ControlFlow::Break
+        }
+    });
 }
 
 impl DesiderSlider {
@@ -249,7 +311,8 @@ impl DesiderSlider {
         let frac = Rc::new(Cell::new(0.0));
         let tgt_frac = Rc::new(Cell::new(0.0));
         let track_w = Rc::new(Cell::new(0.0));
-        let on_changed: Rc<RefCell<Option<Box<dyn Fn(f64)>>>> = Rc::new(RefCell::new(None));
+        let on_changed: Rc<RefCell<Option<Rc<dyn Fn(f64)>>>> = Rc::new(RefCell::new(None));
+        let tick_running = Rc::new(Cell::new(false));
 
         let da = gtk::DrawingArea::new();
         da.set_content_height(SLIDER_H as i32);
@@ -292,20 +355,6 @@ impl DesiderSlider {
             ctx.stroke().ok();
         });
 
-        // Tick
-        let fr_t = frac.clone();
-        let tf_t = tgt_frac.clone();
-        da.add_tick_callback(move |widget, _fc| {
-            let cur = fr_t.get();
-            let tgt = tf_t.get();
-            let diff = tgt - cur;
-            if diff.abs() > 0.005 {
-                fr_t.set(cur + diff * 0.30);
-                widget.queue_draw();
-            }
-            gtk4::glib::ControlFlow::Continue
-        });
-
         // Drag
         let start_f = Rc::new(Cell::new(0.0));
         let v_drag = value.clone();
@@ -315,7 +364,7 @@ impl DesiderSlider {
         let sf_drag = start_f.clone();
         let drag = gtk::GestureDrag::new();
         drag.connect_drag_begin(move |_, _x, _y| {
-            let f = f64::clamp((v_drag.get() - l_drag.get()) / (h_drag.get() - l_drag.get()), 0.0, 1.0);
+            let f = slider_fraction(l_drag.get(), h_drag.get(), v_drag.get());
             sf_drag.set(f);
             tf_drag.set(f);
         });
@@ -335,8 +384,10 @@ impl DesiderSlider {
             tf_upd.set(f);
             let v = l_upd.get() + f * (h_upd.get() - l_upd.get());
             v_upd.set(v);
-            let cb = oc_upd.borrow();
-            if let Some(ref f) = *cb { f(v); }
+            let cb = oc_upd.borrow().clone();
+            if let Some(cb) = cb {
+                cb(v);
+            }
             da_upd.queue_draw();
         });
         da.add_controller(drag);
@@ -349,6 +400,8 @@ impl DesiderSlider {
         let tw_cl = track_w.clone();
         let oc_cl = on_changed.clone();
         let da_cl = da.clone();
+        let fr_cl = frac.clone();
+        let tick_cl = tick_running.clone();
         let click = gtk::GestureClick::new();
         click.connect_pressed(move |_, _n, x, _y| {
             let kr = SLIDER_KNOB_R;
@@ -357,8 +410,11 @@ impl DesiderSlider {
             tf_cl.set(f);
             let v = l_cl.get() + f * (h_cl.get() - l_cl.get());
             v_cl.set(v);
-            let cb = oc_cl.borrow();
-            if let Some(ref f) = *cb { f(v); }
+            ensure_slider_tick(&da_cl, fr_cl.clone(), tf_cl.clone(), tick_cl.clone());
+            let cb = oc_cl.borrow().clone();
+            if let Some(cb) = cb {
+                cb(v);
+            }
             da_cl.queue_draw();
         });
         da.add_controller(click);
@@ -377,23 +433,36 @@ impl DesiderSlider {
     }
 
     pub fn set_range(&self, min: f64, max: f64) {
-        self.lo.set(min);
-        self.hi.set(max);
+        if !min.is_finite() || !max.is_finite() {
+            return;
+        }
+        let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+        self.lo.set(lo);
+        self.hi.set(hi);
+        let v = self.value.get().clamp(lo, hi);
+        self.value.set(v);
+        let f = slider_fraction(lo, hi, v);
+        self.frac.set(f);
+        self.tgt_frac.set(f);
+        self._da.queue_draw();
     }
 
     pub fn set_value(&self, v: f64) {
-        let v = f64::clamp(v, self.lo.get(), self.hi.get());
+        if !v.is_finite() {
+            return;
+        }
+        let v = v.clamp(self.lo.get(), self.hi.get());
         let prev = self.value.get();
         self.value.set(v);
-        let f = f64::clamp((v - self.lo.get()) / (self.hi.get() - self.lo.get()), 0.0, 1.0);
+        let f = slider_fraction(self.lo.get(), self.hi.get(), v);
         self.frac.set(f);
         self.tgt_frac.set(f);
         // Programmatic updates must repaint: the tick callback only redraws when
         // the animated knob is still catching up to its target.
         self._da.queue_draw();
         if (v - prev).abs() > f64::EPSILON {
-            let cb = self.on_changed.borrow();
-            if let Some(ref cb) = *cb {
+            let cb = self.on_changed.borrow().clone();
+            if let Some(cb) = cb {
                 cb(v);
             }
         }
@@ -404,7 +473,7 @@ impl DesiderSlider {
     }
 
     pub fn connect_value_changed<F: Fn(f64) + 'static>(&self, f: F) {
-        *self.on_changed.borrow_mut() = Some(Box::new(f));
+        *self.on_changed.borrow_mut() = Some(Rc::new(f));
     }
 }
 
@@ -469,5 +538,20 @@ impl LoadingSpinner {
         box_.append(&label);
 
         Self { widget: box_ }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slider_fraction;
+
+    #[test]
+    fn slider_fraction_handles_degenerate_and_non_finite_ranges() {
+        assert_eq!(slider_fraction(0.0, 100.0, 50.0), 0.5);
+        assert_eq!(slider_fraction(0.0, 100.0, 200.0), 1.0);
+        assert_eq!(slider_fraction(5.0, 5.0, 5.0), 0.0);
+        assert_eq!(slider_fraction(10.0, 0.0, 5.0), 0.0);
+        assert_eq!(slider_fraction(0.0, 100.0, f64::NAN), 0.0);
+        assert_eq!(slider_fraction(0.0, 100.0, f64::INFINITY), 0.0);
     }
 }

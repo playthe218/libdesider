@@ -41,7 +41,9 @@ enum {
     DESIDER_AUTH_INTERNAL = 4
 };
 
-/* Desktop session kinds. */
+/* Desktop session kinds. DESIDER_SESSION_X11 is kept for API compatibility,
+ * but DDM only discovers and launches Wayland sessions; X11 applications are
+ * expected to run through XWayland. */
 enum {
     DESIDER_SESSION_WAYLAND = 0,
     DESIDER_SESSION_X11 = 1

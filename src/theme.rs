@@ -14,10 +14,13 @@ static INIT_THEME: Once = Once::new();
 ///
 /// Safe to call multiple times; runs exactly once.
 pub fn init() {
+    // Do not consume the one-shot initializer when no display exists yet;
+    // a later call (once GTK has a display) can still install the stylesheet.
+    let Some(display) = DisplayManager::get().default_display() else {
+        return;
+    };
     INIT_THEME.call_once(|| {
-        if let Some(display) = DisplayManager::get().default_display() {
-            gtk4::Settings::for_display(&display).set_gtk_theme_name(Some("Adwaita"));
-        }
+        gtk4::Settings::for_display(&display).set_gtk_theme_name(Some("Adwaita"));
 
         // Load (or create) user colors
         let colors = crate::colors::load();
@@ -29,12 +32,10 @@ pub fn init() {
         let provider = CssProvider::new();
         provider.load_from_data(&full_css);
 
-        if let Some(display) = DisplayManager::get().default_display() {
-            gtk4::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-        }
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
     });
 }

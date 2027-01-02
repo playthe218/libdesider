@@ -8,6 +8,8 @@ edition = "2021"
 crate-type = ["cdylib", "rlib"]
 name = "desider"
 
+[workspace]
+
 [dependencies]
 gtk4 = { version = "0.9", features = ["v4_6"] }
 cairo-rs = "0.20"

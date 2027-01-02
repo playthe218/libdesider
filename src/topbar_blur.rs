@@ -13,8 +13,11 @@ use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 use std::cell::RefCell;
 
-const TOPBAR_MARGIN: f32 = 8.0;
-const TOPBAR_HEIGHT: f32 = 32.0;
+// Keep these in sync with `.desider-topbar` and `make_titlebar()` in
+// window.rs: the capsule has a 6px margin and a 32px content height plus a
+// 1px border on each side (34px total).
+const TOPBAR_MARGIN: f32 = 6.0;
+const TOPBAR_HEIGHT: f32 = 34.0;
 const TOPBAR_RADIUS: f32 = 16.0;
 const BLUR_RADIUS: f64 = 16.0;
 

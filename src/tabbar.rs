@@ -28,8 +28,8 @@ struct TabEntry {
     label: gtk::Label,
 }
 
-type VoidCallback = RefCell<Option<Box<dyn Fn()>>>;
-type IdCallback = RefCell<Option<Box<dyn Fn(TabId)>>>;
+type VoidCallback = RefCell<Option<Rc<dyn Fn()>>>;
+type IdCallback = RefCell<Option<Rc<dyn Fn(TabId)>>>;
 
 struct Inner {
     root: gtk::ScrolledWindow,
@@ -39,6 +39,7 @@ struct Inner {
     tabs: RefCell<Vec<TabEntry>>,
     active: Cell<Option<TabId>>,
     next_id: Cell<TabId>,
+    fit_tick_running: Cell<bool>,
     on_add: VoidCallback,
     on_switch: IdCallback,
     on_close: IdCallback,
@@ -86,6 +87,30 @@ impl Inner {
                 entry.container.remove_css_class("active");
             }
         }
+    }
+
+    /// Refit once the root has a real allocation.  A short-lived tick
+    /// callback avoids polling forever while still running after the frame
+    /// that produced the new width.
+    fn ensure_fit(self: &Rc<Self>) {
+        if self.fit_tick_running.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        self.root.add_tick_callback(move |_, _| {
+            let Some(inner) = weak.upgrade() else {
+                return gtk::glib::ControlFlow::Break;
+            };
+            let width = inner.root.width();
+            if width > 0 {
+                inner.update_scroll_limit(width);
+                inner.fit_titles(width);
+                inner.fit_tick_running.set(false);
+                gtk::glib::ControlFlow::Break
+            } else {
+                gtk::glib::ControlFlow::Continue
+            }
+        });
     }
 
     fn ensure_visible(self: &Rc<Self>, id: TabId) {
@@ -210,6 +235,7 @@ impl TabBar {
             tabs: RefCell::new(Vec::new()),
             active: Cell::new(None),
             next_id: Cell::new(1),
+            fit_tick_running: Cell::new(false),
             on_add: RefCell::new(None),
             on_switch: RefCell::new(None),
             on_close: RefCell::new(None),
@@ -221,33 +247,14 @@ impl TabBar {
                 let Some(inner) = weak.upgrade() else {
                     return;
                 };
-                let callback = inner.on_add.borrow();
-                if let Some(callback) = callback.as_ref() {
+                let callback = inner.on_add.borrow().clone();
+                if let Some(callback) = callback {
                     callback();
                 }
             });
         }
 
-        // Re-fit titles continuously as the strip changes width or tab count.
-        {
-            let weak = Rc::downgrade(&inner);
-            let last_width = Cell::new(-1i32);
-            let last_count = Cell::new(usize::MAX);
-            inner.root.add_tick_callback(move |root, _| {
-                let Some(inner) = weak.upgrade() else {
-                    return gtk::glib::ControlFlow::Break;
-                };
-                let width = root.width();
-                let count = inner.tabs.borrow().len();
-                if width != last_width.get() || count != last_count.get() {
-                    last_width.set(width);
-                    last_count.set(count);
-                    inner.update_scroll_limit(width);
-                    inner.fit_titles(width);
-                }
-                gtk::glib::ControlFlow::Continue
-            });
-        }
+        watch_root_width(&inner);
 
         Self { inner }
     }
@@ -318,8 +325,8 @@ impl TabBar {
                 inner.active.set(Some(id));
                 inner.set_active_classes();
                 inner.ensure_visible(id);
-                let callback = inner.on_switch.borrow();
-                if let Some(callback) = callback.as_ref() {
+                let callback = inner.on_switch.borrow().clone();
+                if let Some(callback) = callback {
                     callback(id);
                 }
             });
@@ -332,8 +339,8 @@ impl TabBar {
                 let Some(inner) = weak.upgrade() else {
                     return;
                 };
-                let callback = inner.on_close.borrow();
-                if let Some(callback) = callback.as_ref() {
+                let callback = inner.on_close.borrow().clone();
+                if let Some(callback) = callback {
                     callback(id);
                 }
             });
@@ -348,8 +355,8 @@ impl TabBar {
                 let Some(inner) = weak.upgrade() else {
                     return;
                 };
-                let callback = inner.on_close.borrow();
-                if let Some(callback) = callback.as_ref() {
+                let callback = inner.on_close.borrow().clone();
+                if let Some(callback) = callback {
                     callback(id);
                 }
             });
@@ -410,20 +417,50 @@ impl TabBar {
     }
 
     pub fn connect_add<F: Fn() + 'static>(&self, f: F) {
-        *self.inner.on_add.borrow_mut() = Some(Box::new(f));
+        *self.inner.on_add.borrow_mut() = Some(Rc::new(f));
     }
 
     pub fn connect_switch<F: Fn(TabId) + 'static>(&self, f: F) {
-        *self.inner.on_switch.borrow_mut() = Some(Box::new(f));
+        *self.inner.on_switch.borrow_mut() = Some(Rc::new(f));
     }
 
     pub fn connect_close<F: Fn(TabId) + 'static>(&self, f: F) {
-        *self.inner.on_close.borrow_mut() = Some(Box::new(f));
+        *self.inner.on_close.borrow_mut() = Some(Rc::new(f));
     }
 }
 
 impl Default for TabBar {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Refit the strip when the toplevel surface is resized or first mapped.
+///
+/// GtkWidget has no width property to notify on, but GdkSurface does; the
+/// one-shot tick in `ensure_fit` then runs after GTK has allocated the new
+/// width.  Tab-count changes are handled by refresh_visibility().
+fn watch_root_width(inner: &Rc<Inner>) {
+    {
+        let weak = Rc::downgrade(inner);
+        inner.root.connect_realize(move |root| {
+            let Some(surface) = root.native().and_then(|native| native.surface()) else {
+                return;
+            };
+            let weak = weak.clone();
+            surface.connect_notify_local(Some("width"), move |_, _| {
+                if let Some(inner) = weak.upgrade() {
+                    inner.ensure_fit();
+                }
+            });
+        });
+    }
+    {
+        let weak = Rc::downgrade(inner);
+        inner.root.connect_map(move |_| {
+            if let Some(inner) = weak.upgrade() {
+                inner.ensure_fit();
+            }
+        });
     }
 }

@@ -3,7 +3,7 @@
 
 pkgname=libdesider
 pkgver=0.3.0beta
-pkgrel=2
+pkgrel=9
 arch=('x86_64')
 url="https://github.com/playthe218/libdesider"
 license=('LGPL-3.0-or-later')
@@ -31,6 +31,14 @@ check() {
 }
 
 package() {
+  local src="$pkgdir/usr/src/desider/libdesider"
+  install -d "$src"
+  cp -r \
+    "$_root/Cargo.toml" "$_root/Cargo.lock" "$_root/build.rs" \
+    "$_root/src" "$_root/resources" "$_root/include" "$_root/tests" \
+    "$_root/README.md" "$_root/WIDGETS.md" "$_root/LICENSE" \
+    "$src/"
+
   install -Dm755 "$srcdir/cargo-target/release/libdesider.so" \
     "$pkgdir/usr/lib/libdesider.so.0.3.0"
   ln -s libdesider.so.0.3.0 "$pkgdir/usr/lib/libdesider.so.0"

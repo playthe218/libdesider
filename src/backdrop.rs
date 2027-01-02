@@ -107,6 +107,10 @@ impl BlurredBackdrop {
     /// Set the (unblurred) wallpaper texture.
     pub fn set_texture(&self, texture: gtk::gdk::Texture) {
         self.imp().texture.replace(Some(texture));
+        // A new wallpaper has not been baked yet: draw it with the live blur
+        // (and allow bake_blur to run again) instead of treating the new,
+        // unblurred texture as a cached blurred result.
+        self.imp().live_blur.set(true);
         self.queue_draw();
     }
 

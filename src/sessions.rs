@@ -1,16 +1,17 @@
-//! Installed desktop sessions (`wayland-sessions` / `xsessions`).
+//! Installed Wayland desktop sessions (`wayland-sessions`).
 //!
 //! A session picker and the process that later starts the chosen session can
 //! share this module so both always see the same set of sessions.  The
 //! session's desktop identity (`XDG_SESSION_DESKTOP`, `XDG_CURRENT_DESKTOP`)
-//! and type (wayland/x11) come from the `.desktop` file rather than being
-//! hard-coded to Desider.
+//! comes from the `.desktop` file rather than being hard-coded to Desider.
 
 use std::fs;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionKind {
     Wayland,
+    /// Retained for API compatibility.  X11 sessions are not discovered or
+    /// launched by Desider; X11 applications are expected to use XWayland.
     X11,
 }
 
@@ -23,8 +24,7 @@ impl SessionKind {
         }
     }
 
-    /// PAM service used to open the session (the two differ only in the
-    /// `type=` passed to `pam_systemd`).
+    /// PAM service used to open the session.
     pub fn pam_service(self) -> &'static str {
         match self {
             SessionKind::Wayland => "desider-session",
@@ -63,11 +63,9 @@ impl DesktopSession {
     }
 }
 
-const SESSION_DIRS: &[(&str, SessionKind)] = &[
-    ("/usr/share/wayland-sessions", SessionKind::Wayland),
-    ("/usr/local/share/wayland-sessions", SessionKind::Wayland),
-    ("/usr/share/xsessions", SessionKind::X11),
-    ("/usr/local/share/xsessions", SessionKind::X11),
+const SESSION_DIRS: &[&str] = &[
+    "/usr/share/wayland-sessions",
+    "/usr/local/share/wayland-sessions",
 ];
 
 /// Remove `.desktop` field codes such as `%U` from an `Exec=` line.
@@ -148,7 +146,7 @@ pub fn parse_desktop_session(
 /// Installed, selectable sessions, sorted by display name.
 pub fn scan() -> Vec<DesktopSession> {
     let mut sessions: Vec<DesktopSession> = Vec::new();
-    for (dir, kind) in SESSION_DIRS {
+    for dir in SESSION_DIRS {
         let Ok(entries) = fs::read_dir(dir) else {
             continue;
         };
@@ -163,7 +161,7 @@ pub fn scan() -> Vec<DesktopSession> {
             let Ok(text) = fs::read_to_string(&path) else {
                 continue;
             };
-            let Some(session) = parse_desktop_session(id, *kind, &text) else {
+            let Some(session) = parse_desktop_session(id, SessionKind::Wayland, &text) else {
                 continue;
             };
             if !sessions.iter().any(|known| known.name == session.name) {
@@ -209,13 +207,13 @@ mod tests {
         assert_eq!(gnome.kind.xdg_type(), "wayland");
         assert_eq!(gnome.kind.pam_service(), "desider-session");
 
-        let weston = parse_desktop_session(
-            "weston",
+        let sway = parse_desktop_session(
+            "sway",
             SessionKind::Wayland,
-            "[Desktop Entry]\nName=Weston\nExec=weston\n",
+            "[Desktop Entry]\nName=Sway\nExec=sway\n",
         )
         .unwrap();
-        assert_eq!(weston.current_desktop(), "weston");
+        assert_eq!(sway.current_desktop(), "sway");
     }
 
     #[test]
@@ -237,14 +235,15 @@ mod tests {
             strip_desktop_codes("/usr/bin/app --discount=100%% %U"),
             "/usr/bin/app --discount=100%"
         );
+        // Parsing an X11 entry remains available for API compatibility, but
+        // scan() only discovers Wayland sessions.
         let session = parse_desktop_session(
             "kde",
             SessionKind::X11,
-            "[Desktop Entry]\nName=Plasma (X11)\nExec=startplasma-x11\n[Hidden]\n",
+            "[Desktop Entry]\nName=Plasma (X11)\nExec=startplasma-x11\n",
         )
         .unwrap();
         assert_eq!(session.kind.xdg_type(), "x11");
-        assert_eq!(session.kind.pam_service(), "desider-session-x11");
     }
 
     #[test]

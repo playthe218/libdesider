@@ -79,6 +79,11 @@ pub fn save(updates: &[(&str, &str)]) -> bool {
 
     let mut colors = load();
     for (k, v) in updates {
+        // Unknown keys are never written, so reporting success would silently
+        // discard the caller's update.
+        if !KEYS.contains(k) {
+            return false;
+        }
         colors.insert(k.to_string(), (*v).to_owned());
     }
 

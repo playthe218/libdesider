@@ -1,6 +1,7 @@
 pub mod animation;
 pub mod widgets;
 pub mod window;
+pub mod background_blur;
 pub mod tabbar;
 pub mod theme;
 pub mod config;

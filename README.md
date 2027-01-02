@@ -41,6 +41,11 @@ To build the Arch package from this repository:
 cd packaging/arch && makepkg -f
 ```
 
+The package also installs the full Rust crate source (including
+`Cargo.toml`, resources and tests) to `/usr/src/desider/libdesider`.
+Dependent Desider Rust projects point their `libdesider` dependency at that
+installed source, so they do not need a sibling `libdesider` checkout.
+
 See [WIDGETS.md](WIDGETS.md) for widget usage examples.
 
 ## C / C++ API (beta)

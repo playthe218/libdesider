@@ -8,9 +8,29 @@ use gtk4 as gtk;
 use gtk4::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
+
+/// Unwrap the (possibly nested) value returned by the portal Settings API.
+fn variant_u32(value: &zbus::zvariant::Value<'_>) -> Option<u32> {
+    match value {
+        zbus::zvariant::Value::U32(v) => Some(*v),
+        zbus::zvariant::Value::Value(inner) => variant_u32(inner),
+        _ => None,
+    }
+}
 
 fn portal_prefers_dark() -> bool {
-    let Ok(conn) = zbus::blocking::Connection::session() else {
+    // Bound the portal query: window creation must not freeze when the
+    // portal is slow or absent.
+    let Some(conn) = zbus::blocking::connection::Builder::session()
+        .ok()
+        .and_then(|builder| {
+            builder
+                .method_timeout(Duration::from_millis(500))
+                .build()
+                .ok()
+        })
+    else {
         return false;
     };
     let Ok(reply) = conn.call_method(
@@ -26,7 +46,7 @@ fn portal_prefers_dark() -> bool {
         .body()
         .deserialize::<zbus::zvariant::OwnedValue>()
         .ok()
-        .and_then(|v| v.downcast_ref::<u32>().ok())
+        .and_then(|v| variant_u32(&v))
         == Some(1)
 }
 
@@ -59,6 +79,13 @@ fn bind_dark_mode(window: &gtk::ApplicationWindow) {
                 sync_cb(&w, s);
             }
         });
+        let w = window.downgrade();
+        let sync_cb = sync.clone();
+        settings.connect_notify_local(Some("gtk-theme-name"), move |s, _| {
+            if let Some(w) = w.upgrade() {
+                sync_cb(&w, s);
+            }
+        });
     } else {
         apply(window, portal_dark.get());
     }
@@ -84,7 +111,10 @@ fn bind_dark_mode(window: &gtk::ApplicationWindow) {
         for msg in signals {
             if let Ok((ns, key, val)) = msg.body().deserialize::<(String, String, zbus::zvariant::OwnedValue)>() {
                 if ns == "org.freedesktop.appearance" && key == "color-scheme" {
-                    let dark = val.downcast_ref::<u32>().ok() == Some(1);
+                    let Some(scheme) = variant_u32(&val) else {
+                        continue;
+                    };
+                    let dark = scheme == 1;
                     if tx.send(dark).is_err() {
                         break;
                     }
@@ -102,6 +132,21 @@ fn bind_dark_mode(window: &gtk::ApplicationWindow) {
         }
         gtk::glib::ControlFlow::Continue
     });
+}
+
+/// Drop the floating-card corner radius while the window is maximized so a
+/// maximized window reaches the screen edges cleanly.  Mirrors the
+/// `desider-window` class used by the base stylesheet.
+fn bind_maximized_shape(window: &gtk::ApplicationWindow) {
+    fn apply(window: &gtk::ApplicationWindow) {
+        if window.is_maximized() {
+            window.add_css_class("desider-maximized");
+        } else {
+            window.remove_css_class("desider-maximized");
+        }
+    }
+    apply(window);
+    window.connect_notify_local(Some("maximized"), |window, _| apply(window));
 }
 
 /// Width of the Type-1 sidebar in normal (navigation) mode, in logical pixels.
@@ -411,6 +456,8 @@ pub fn make_sidebar_window_with_explanation_layout(
     window.set_default_size(760, 520);
     window.add_css_class("desider-window");
     bind_dark_mode(&window);
+    bind_maximized_shape(&window);
+    crate::background_blur::enable_background_blur(&window);
 
     let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     spacer.add_css_class("desider-titlebar-spacer");
@@ -620,6 +667,8 @@ pub fn make_window(app: &gtk::Application, title: &str) -> (gtk::ApplicationWind
     window.set_resizable(true);
     window.add_css_class("desider-window");
     bind_dark_mode(&window);
+    bind_maximized_shape(&window);
+    crate::background_blur::enable_background_blur(&window);
 
     let titlebar = make_titlebar(&window, title);
     window.set_titlebar(Some(&titlebar.handle));

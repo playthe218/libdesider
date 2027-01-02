@@ -76,6 +76,7 @@ int main(void)
     }
     CHECK(saw_accent);
     desider_colors_map_free(&colors);
+    CHECK(desider_colors_save_one("not_a_color_key", "#ffffff") == -1);
 
     CHECK(desider_users_list(NULL) == -1);
     CHECK(desider_last_error()[0] != '\0');
@@ -168,6 +169,14 @@ int main(void)
         if (slider) {
             CHECK(desider_slider_widget(slider) != NULL);
             desider_slider_set_range(slider, 0.0, 10.0);
+            desider_slider_set_value(slider, 5.0);
+            CHECK(desider_slider_value(slider) == 5.0);
+            // A degenerate or reversed range must not produce NaN; the
+            // current value is clamped into the effective range.
+            desider_slider_set_range(slider, 5.0, 5.0);
+            desider_slider_set_value(slider, 99.0);
+            CHECK(desider_slider_value(slider) == 5.0);
+            desider_slider_set_range(slider, 10.0, 0.0);
             desider_slider_set_value(slider, 5.0);
             CHECK(desider_slider_value(slider) == 5.0);
             desider_slider_free(slider);
